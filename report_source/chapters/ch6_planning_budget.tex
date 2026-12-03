@@ -1,0 +1,153 @@
+% =====================================================================
+% Chapter 6: Project Planning and Budget
+% =====================================================================
+This chapter outlines the timeline and the financial planning of the project. It shows how the work was divided into phases and scheduled across the two semesters of CSE 400, how the actual schedule differed from the plan, how much computing time the final benchmark used, and what the project would cost.
+
+\section{Project Timeline}\label{sec:timeline}
+
+The project was divided into the phases of Table~\ref{tab:time}. Phases 1 to 4 fall in CSE 400 (4-1), from February to June, and end with the pre-defence; phases 5 to 12 fall in CSE 400 (4-2). Table~\ref{tab:gantt} shows the same phases as a Gantt chart, prepared as a \LaTeX{} table from our planning sheet in Google Sheets.
+
+\begin{table}[htbp]
+\centering
+\caption{Project phases, main work and periods}
+\label{tab:time}
+\small
+\begin{tabular}{c >{\raggedright\arraybackslash}p{3.8cm} >{\raggedright\arraybackslash}p{6.0cm} >{\raggedright\arraybackslash}p{3.0cm}}
+\toprule
+\textbf{No.} & \textbf{Phase} & \textbf{Main work} & \textbf{Period (2026)} \\
+\midrule
+1 & Problem identification & Choosing the topic, studying hallucination in chatbot answers and why it matters for Bangla users, writing the problem statement & February \\
+2 & Literature review & Reading research on hallucination detection, fact checking, multilingual models and Bangla NLP & March to April \\
+3 & Limitations of existing work & Comparing existing methods and finding their limitations: English only, need for evidence or model access, unequal tokenizers & April to May \\
+4 & Research gap and objectives & Stating the research gap and the objectives, preparing the pre-defence report and presentation & May to June \\
+5 & Pilot and 4-1 report & Small hand written pilot dataset, first draft report and presentation & June to 11 July \\
+6 & Requirement analysis and dataset & Review of the base paper and the gap, functional and non-functional requirements, move to the real Poly-FEVER data & 20 to 21 July \\
+7 & System design and pipeline development & Data loading, leakage free split, six baseline detectors, resumable runs & 21 to 24 July \\
+8 & Baselines and fusion design & Full baseline runs, first and second versions of the fusion model & 26 to 28 July \\
+9 & Final training & Fusion, Fusion-NoGate and the standalone XLM-R in the Linux environment & 16 September \\
+10 & Testing, analysis and first full report & Significance tests, tokenizer study, figures and the first full report & 16 to 19 September \\
+11 & CSE 400 report & Restructuring to the CSE 400 format, standards, design chapter, budget and environmental impact & November to December \\
+12 & Presentation and final submission & Slides, rehearsal, final report & December \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% Shaded cells = months in which the phase was active. Adjust if your actual months differ.
+\newcommand{\gc}{\cellcolor{gray!45}}
+\begin{table}[htbp]
+\centering
+\caption{Gantt chart of the project in 2026}
+\label{tab:gantt}
+\footnotesize
+\setlength{\tabcolsep}{2pt}
+\renewcommand{\arraystretch}{1.4}
+\begin{tabular}{|>{\raggedright\arraybackslash}p{4.0cm}|*{11}{>{\centering\arraybackslash}p{0.68cm}|}}
+\hline
+\rowcolor{gray!20}
+\textbf{Phase} & \textbf{Feb} & \textbf{Mar} & \textbf{Apr} & \textbf{May} & \textbf{Jun} & \textbf{Jul} & \textbf{Aug} & \textbf{Sep} & \textbf{Oct} & \textbf{Nov} & \textbf{Dec} \\
+\hline
+1 Problem identification & \gc &  &  &  &  &  &  &  &  &  &  \\ \hline
+2 Literature review &  & \gc & \gc &  &  &  &  &  &  &  &  \\ \hline
+3 Limitations of existing work &  &  & \gc & \gc &  &  &  &  &  &  &  \\ \hline
+4 Research gap and pre-defence &  &  &  & \gc & \gc &  &  &  &  &  &  \\ \hline
+5 Pilot and 4-1 report &  &  &  &  & \gc & \gc &  &  &  &  &  \\ \hline
+6 Requirements and dataset &  &  &  &  &  & \gc &  &  &  &  &  \\ \hline
+7 Design and pipeline &  &  &  &  &  & \gc &  &  &  &  &  \\ \hline
+8 Baselines and fusion design &  &  &  &  &  & \gc &  &  &  &  &  \\ \hline
+9 Final training &  &  &  &  &  &  &  & \gc &  &  &  \\ \hline
+10 Testing and analysis &  &  &  &  &  &  &  & \gc &  &  &  \\ \hline
+11 CSE 400 report &  &  &  &  &  &  &  &  &  & \gc & \gc \\ \hline
+12 Presentation and submission &  &  &  &  &  &  &  &  &  &  & \gc \\ \hline
+\end{tabular}
+\end{table}
+
+The phases depend on each other in a fixed order. The literature review, the limitations and the gap (phases 2 to 4) defined what the system had to do. The pipeline (phase 7) needed the cleaned dataset and the split (phase 6), the fusion model (phases 8 and 9) needed the standalone encoders to be trainable, and the analysis (phase 10) needed every model's saved predictions. The report and slides (phases 11 and 12) depend on the final analysis.
+
+\subsection{Planned and Actual Timeline}
+
+Table~\ref{tab:deviation} compares the plan with what actually happened and gives the reasons for each deviation.
+
+\begin{table}[htbp]
+\centering
+\caption{Deviations between the planned and the actual timeline}
+\label{tab:deviation}
+\small
+\begin{tabular}{>{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}p{2.4cm} >{\raggedright\arraybackslash}p{2.4cm} >{\raggedright\arraybackslash}p{5.6cm}}
+\toprule
+\textbf{Task} & \textbf{Planned} & \textbf{Actual} & \textbf{Reason} \\
+\midrule
+Dataset & Pilot set used until the end & Replaced in July & The pilot set was trivially easy, so the whole pipeline moved to Poly-FEVER \\
+Data loading & One day & Two days & The standard loader ran out of memory on malformed rows, so a robust line reader was written \\
+DeBERTa training & Same settings as other transformers & Extra tuning runs & The loss became an invalid number, so the learning rate, optimizer stability value and warm up were changed \\
+Fusion model & One version & Two versions & The first gate collapsed to an even mix and was redesigned \\
+Final training & August & 16 September & Move to the Linux environment, the redesign of the gate, and the semester examinations \\
+Training runs & Continuous & Several restarts & Power cuts and a closed terminal interrupted runs; the prediction cache limited the loss \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Graphics Card Time}
+
+Table~\ref{tab:gpu} shows the graphics card time used by the final benchmark.
+
+\begin{table}[htbp]
+\centering
+\caption{Graphics card time used by the final benchmark on one RTX 5060 Ti}
+\label{tab:gpu}
+\small
+\begin{tabular}{p{8.2cm} r}
+\toprule
+\textbf{Training step} & \textbf{Time} \\
+\midrule
+Logistic Regression and SVM, on the processor & a few minutes \\
+BiLSTM, RoBERTa, DeBERTa and BanglaBERT & about 6 hours, not logged exactly \\
+Fusion and Fusion-NoGate, one run & 7.9 hours, logged \\
+Standalone XLM-R & 1.1 hours, logged \\
+Metrics, ablations, significance tests and figures, from saved predictions & a few minutes \\
+\midrule
+\textbf{Total for the final benchmark} & \textbf{about 15 hours} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The total covers only the runs that produced the reported results. Earlier development runs, including the first version of the fusion model and runs that were interrupted by a closed terminal or a power cut, used additional time that we did not record. The resumable design described in Chapter~\ref{cha:MethodologyAndImplementationU} kept this waste small, since an interrupted run lost only the model that was training at the time.
+
+\section{Budget Estimation}\label{sec:budget}
+
+Table~\ref{tab:project_budget} gives the estimated cost of the project in Bangladeshi Taka. No paid software or cloud service was used, so most of the cost is the computer and the time of the team. The last column states whether each item was bought, already owned, or free.
+
+\begin{table}[htbp]
+\centering
+\caption{Estimated project budget}
+\label{tab:project_budget}
+\small
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|p{0.28\textwidth}|p{0.12\textwidth}|p{0.14\textwidth}|p{0.14\textwidth}|p{0.17\textwidth}|}
+\hline
+\rowcolor{gray!30}
+\textbf{Item / Resource} & \textbf{Quantity} & \textbf{Unit Cost (BDT)} & \textbf{Total Cost (BDT)} & \textbf{Source} \\
+\hline
+Development computer with RTX 5060 Ti 16 GB (share used for the project) & 1 & 90,000 & 90,000 & Owned by a team member \\
+\hline
+Graphics card training, about 15 hours, about 5 kWh & 15 hours & included below & 0 & Own hardware \\
+\hline
+Electricity and internet during development & 6 months & 1,000 & 6,000 & Paid by the team \\
+\hline
+Storage and printing (backup drive, printed copies) & 1 set & 3,000 & 3,000 & Paid by the team \\
+\hline
+Software, libraries, dataset and pretrained models & n/a & 0 & 0 & Free and open source \\
+\hline
+Cloud services or paid APIs & n/a & 0 & 0 & Not used \\
+\hline
+Person wise effort of the team & 3 members & 50,000 & 150,000 & Notional \\
+\hline
+\textbf{Total Estimated Budget} & & & \textbf{249,000 BDT} & \\
+\hline
+\end{tabular}
+\end{table}
+
+Training on our own graphics card instead of a paid cloud service kept the direct computing cost close to zero. For comparison, renting a similar cloud graphics card for the same 15 hours would have added only a small amount, but repeated development runs and the risk of losing a session would have raised that cost. All software, including Python, PyTorch, the Transformers library and scikit-learn, is free and open source, and the Poly-FEVER dataset and all pretrained models are freely available.
+
+\section{Summary}
+
+The project was planned in twelve phases across 2026, from problem identification, literature review, limitations and the research gap in the first semester to the final training in September and the CSE 400 report in December. A Gantt chart shows the schedule, and a deviation table explains the delays, which came mainly from replacing the pilot dataset, redesigning the fusion gate and recovering from interrupted runs. The final benchmark used about 15 hours of graphics card time on our own hardware, and the total estimated cost is 249,000 BDT, most of it the notional value of the team's effort.

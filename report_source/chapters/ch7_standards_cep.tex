@@ -1,0 +1,172 @@
+% =====================================================================
+% Chapter 7: Standards and Design Constraints
+% =====================================================================
+This chapter documents how the project follows engineering standards and professional practice, which ethical, environmental and safety constraints shaped its design, and how it covers the Knowledge Profiles, the Complex Engineering Problem attributes and the Complex Engineering Activity attributes. Each claim is linked to the section or appendix that holds its evidence.
+
+\section{Compliance with Standards and Professional Practice}\label{sec:standards}
+
+\subsection{Software Standards}
+
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Requirements engineering, ISO/IEC/IEEE 29148.} The requirements in Section~\ref{sec:requirements} follow the main qualities this standard asks for: each requirement has a unique identifier, is stated so that it can be checked, and is traced to its source and to the part of the system that meets it (Tables~\ref{tab:fr}, \ref{tab:nfr} and \ref{tab:modules}).
+    \item \textbf{Software product quality, ISO/IEC 25010.} We addressed the quality characteristics most relevant to a research system: functional correctness (automatic leakage check, test set fingerprint), reliability and recoverability (prediction cache that survives interruptions), performance efficiency (mixed precision, early stopping, single graphics card), maintainability (one module per step, shared training loop for all transformers) and portability (the same split was rebuilt exactly in a Windows and a Linux environment).
+    \item \textbf{Coding standard, PEP 8.} The Python code follows the PEP 8 style guide for naming, layout and imports, which keeps the code readable for all three team members.
+    \item \textbf{Version control and configuration management.} All code and the report are kept under Git, and library versions are pinned in a Conda environment (Section~\ref{sec:tools}), in line with good configuration management practice such as IEEE 828.
+    \item \textbf{Reproducibility in machine learning.} Following widely used reproducibility checklists for machine learning research, we fix the random seed, report every hyperparameter (Tables~\ref{tab:models} and \ref{tab:hp}), report the hardware and software versions, keep the exact test predictions of every model, and generate every table and figure by script (Appendix~\ref{app:code}).
+    \item \textbf{Statistical reporting.} Every comparison that supports a research question is reported with a McNemar test and a 95 percent paired bootstrap interval, following standard advice for significance testing in NLP~\cite{dror2018,berg2012}.
+    \item \textbf{Open source licences.} PyTorch, Transformers and scikit-learn are used under their published open source licences (BSD style and Apache 2.0), and the pretrained checkpoints are used under the licences stated on their model pages.
+\end{itemize}
+
+\subsection{Hardware Standards}
+
+The project uses only off the shelf computing hardware and builds no new hardware. The development computer and its graphics card are consumer products that carry the usual safety certification for information technology equipment, such as IEC 62368-1, and connect through the standard PCI Express interface. We used the graphics card within the power and temperature limits set by its manufacturer and its driver, and long training runs were monitored so that the card did not overheat.
+
+\subsection{Data, Ethics, and Research Standards}
+
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Data licensing.} Poly-FEVER and its sources FEVER, Climate-FEVER and SciFact are public research datasets. FEVER claims are derived from Wikipedia, whose text is shared under a Creative Commons attribution share alike licence. We use the data only for research, cite every source and do not redistribute it under different terms.
+    \item \textbf{Privacy.} The data contains no personal information about private individuals, so no consent or anonymisation was needed for the dataset.
+    \item \textbf{Codes of ethics.} We followed the IEEE Code of Ethics and the ACM Code of Ethics and Professional Conduct, in particular the duties to be honest and realistic in stating claims based on available data, to avoid harm, and to be fair and take action not to discriminate.
+    \item \textbf{AI risk management.} The way we discuss risks, a detector that can miss a hallucination or flag a true claim, that may treat languages unequally, and that must keep a human in the loop, follows the risk categories of ISO/IEC 23894 and the NIST AI Risk Management Framework, which ask designers to identify, measure and communicate the risks of an AI system.
+\end{itemize}
+
+\section{Design Constraints}\label{sec:constraints}
+
+\subsection{Ethical and Professional Responsibilities}\label{sec:ethics_constraints}
+
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Honest reporting of results.} We report that our fusion model does not beat BanglaBERT, that the gated bottleneck gives only a small advantage at the edge of significance, and that the oracle router is only an upper bound because it was chosen on the test set. Validation and test disagreements between close models are shown openly (Section~\ref{sec:fusion_help}).
+    \item \textbf{Valid evaluation.} The claim level split prevents a translated test claim from leaking into training, and early stopping on validation macro F1 prevents a collapsed model from being selected. Both protect the reader from overly optimistic numbers.
+    \item \textbf{Respect for intellectual property.} Every dataset, model, library and idea we use is cited, and every licence is respected.
+    \item \textbf{Avoidance of algorithmic bias.} The central measurement of the project is a fairness measurement: the gap between English and Bangla on the same claims. We did not remove Bangla from any model's training to hide a weakness, and we recommend a model that performs equally well in both languages.
+    \item \textbf{Responsible use.} We state clearly that our detectors are right on about two out of three claims and miss about half of the hallucinations, so they must be used as a helper that prioritises human checking, never as a final judge.
+\end{itemize}
+
+\subsection{Environmental and Sustainability Considerations}\label{sec:env_constraints}
+
+Environmental cost was treated as a design constraint from the start, not as an afterthought. Table~\ref{tab:env} lists each design choice that reduced energy use, what it saved, and the evidence.
+
+\begin{table}[htbp]
+\centering
+\caption{Design choices that reduce energy use and their effect}
+\label{tab:env}
+\small
+\begin{tabular}{>{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}p{5.6cm} >{\raggedright\arraybackslash}p{4.4cm}}
+\toprule
+\textbf{Design choice} & \textbf{Effect on energy and resources} & \textbf{Evidence} \\
+\midrule
+One consumer graphics card instead of a cluster & All training on one 16 GB card that draws about 300 to 350 W & Section~\ref{sec:hwsw} \\
+Reuse of pretrained encoders & No language model trained from scratch, which would need thousands of times more computation & Table~\ref{tab:models} \\
+Small and distilled encoders & DistilRoBERTa has 6 layers and DeBERTa v3 small has 6 layers instead of 12 & Table~\ref{tab:models} \\
+bfloat16 mixed precision & Roughly halves the memory of activations and speeds up training on modern graphics cards~\cite{micikevicius2018,kalamkar2019} & Section~\ref{sec:model_dev} \\
+Early stopping on validation macro F1 & RoBERTa and XLM-R stopped after 9 and 8 of 12 epochs, saving about a quarter and a third of their training time & Table~\ref{tab:training} \\
+Resumable prediction cache & An interrupted run loses only the model in progress, so power cuts did not force the whole benchmark to be repeated & Section~\ref{sec:modules} \\
+Analysis from saved predictions & All tables, ablations and significance tests are recomputed in minutes on a processor, with no retraining & Appendix~\ref{app:code} \\
+Zero training router & Combines two existing models without any extra training & Section~\ref{sec:design_alternatives} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Validation of the footprint.} The final benchmark used about 15 hours of graphics card time (Table~\ref{tab:gpu}). At about 300 to 350 W this is about 5 kWh. With an approximate emission factor of 0.6 kg of carbon dioxide per kWh for the Bangladesh electricity grid, the final benchmark emitted roughly 3 kg of carbon dioxide. Development runs that were not logged add to this, but because of the cache they repeated only single models, not the whole benchmark.
+
+\textbf{Sustainability of the result.} Sustainability also concerns the cost of using the detector after the project. Our results show that the fusion model needs about twice the computation of BanglaBERT on every claim but does not improve macro F1. We therefore recommend BanglaBERT alone for deployment, which uses about 110 million parameters instead of 389 million and can run on a processor without a graphics card. This choice lowers the energy of every future prediction. The saved predictions, the code and the report tables can be reused by other researchers without retraining, which avoids repeated energy use.
+
+\subsection{Health and Safety Considerations}\label{sec:health_constraints}
+
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Risk: false reassurance on health claims.} A missed hallucination about a medicine or a treatment can cause harm. \textit{Mitigation:} we report recall openly, about one in two hallucinations is missed, and we state that the detector must not be used to confirm that a health answer is safe (Section~\ref{sec:impact_health}).
+    \item \textbf{Risk: wrong labels on true statements.} About one in five correct claims is flagged as hallucinated. \textit{Mitigation:} we recommend using the output only to prioritise human checking, not to remove content automatically.
+    \item \textbf{Risk: unequal protection across languages.} An English pretrained detector applied to Bangla protects Bangla users far less. \textit{Mitigation:} we measured this gap and recommend an encoder with Bangla pretraining.
+    \item \textbf{Physical safety during development.} Long training runs were done on a well ventilated computer within the manufacturer's power and temperature limits, and the power cuts that interrupted runs caused no data loss thanks to the cache.
+\end{itemize}
+
+\section{Complex Engineering Problem (CEP) Coverage}\label{sec:cep}
+
+Table~\ref{tab:kp} maps the project to the Knowledge Profiles, which together form the basis of attribute P1. Table~\ref{tab:cep_mapping} then maps the project to each Complex Engineering Problem attribute with its evidence.
+
+\begin{longtable}{c >{\raggedright\arraybackslash}p{2.5cm} >{\raggedright\arraybackslash}p{6.0cm} >{\raggedright\arraybackslash}p{1.6cm} >{\raggedright\arraybackslash}p{2.6cm}}
+\caption{Mapping with Knowledge Profiles (Ks)}
+\label{tab:kp} \\
+\toprule
+\textbf{Ks} & \textbf{Attribute} & \textbf{How it is addressed in the project} & \textbf{COs} & \textbf{Evidence} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Ks} & \textbf{Attribute} & \textbf{How it is addressed in the project} & \textbf{COs} & \textbf{Evidence} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+K3 & Engineering Fundamentals & Probability, linear algebra, optimisation and statistics are used to build, train and test the detectors. & CO1, CO2, CO7 & Sections~\ref{sec:prelim}, \ref{sec:algorithms} \\
+K4 & Specialist Knowledge & Hashed TF IDF, Logistic Regression, SVM, BiLSTM, transformer fine tuning, tokenization, gated fusion and significance testing. & CO2, CO7 & Chapters~\ref{cha:LiteratureReviewU}, \ref{cha:MethodologyAndImplementationU} \\
+K5 & Engineering Design & A full system from robust loading and a leakage free split to training, a resumable cache, evaluation and automatic tables. & CO2, CO7 & Chapter~\ref{cha:SystemAnalysisAndDesignU} \\
+K6 & Engineering Practice & Python, PyTorch, scikit-learn, Transformers, a graphics card, WSL, Git and \LaTeX{} were used to build, run and document the system. & CO7, CO8 & Section~\ref{sec:tools} \\
+K7 & Engineer and Society & The project studies false information and measures how unfairly current tools treat Bangla users. & CO4, CO5 & Sections~\ref{sec:impacts}, \ref{sec:constraints} \\
+K8 & Research Literature & Recent research on hallucination, fact verification, multilingual evaluation and Bangla models was studied to find the gap. & CO1 & Sections~\ref{sec:related}, \ref{sec:gap} \\
+\end{longtable}
+
+\begin{longtable}{c >{\raggedright\arraybackslash}p{2.9cm} >{\raggedright\arraybackslash}p{6.3cm} >{\raggedright\arraybackslash}p{3.4cm}}
+\caption{Mapping with Complex Engineering Problems (Ps)}
+\label{tab:cep_mapping} \\
+\toprule
+\textbf{Ps} & \textbf{Attributes} & \textbf{How Ps are addressed through the project} & \textbf{Evidence (Section / Appendix)} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Ps} & \textbf{Attributes} & \textbf{How Ps are addressed through the project} & \textbf{Evidence (Section / Appendix)} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+P1 & Depth of Knowledge Required & Needs K3 to K8: text classification, tokenisation, transformer fine tuning, gating, significance testing and the research literature (Table~\ref{tab:kp}). & Chapters~\ref{cha:LiteratureReviewU} to \ref{cha:ResultsAndEvaluationU}, Appendix~\ref{app:cep} \\
+P2 & Range of Conflicting Requirements & Accuracy against macro F1, catching more hallucinations against fewer false alarms, model size against memory and training time, and a bilingual model against the best single language model. & Sections~\ref{sec:design_alternatives}, \ref{sec:fusion_help} \\
+P3 & Depth of Analysis Required & Original analysis: claim level split for parallel data, stopping on macro F1, the redesign of the collapsed gate, the tokenizer study, and separating a test chosen oracle from real results. & Sections~\ref{sec:design_alternatives}, \ref{sec:result_analysis}, Appendix~\ref{app:cep} \\
+P4 & Familiarity of Issues & Training and comparing dedicated hallucination detectors for Bangla and English is a new task with no established solution. & Section~\ref{sec:gap} \\
+P5 & Extent of Applicable Codes & No fixed standard exists for this task, so good practice is followed: held out test sets, fixed seeds, paired significance tests, ISO/IEC 25010 qualities. & Section~\ref{sec:standards} \\
+P6 & Extent of Stakeholder Involvement & Chatbot users, fact checkers, NLP researchers, developers and supervisors were identified as stakeholders; their needs were derived from the literature, the pilot experiment and the supervisor meetings, and became requirements. & Section~\ref{sec:stakeholders}, Appendix~\ref{app:team} \\
+P7 & Interdependence & The data split, tokenizers, encoders, gate, loss, stopping rule, cache and statistics depend on each other; a change in one, such as the gate, required retraining and re-analysis of the others. & Sections~\ref{sec:architecture}, \ref{sec:modules} \\
+\end{longtable}
+
+\section{Complex Engineering Activities (CEA) Coverage}\label{sec:cea}
+
+Table~\ref{tab:activities_mapping} maps the project activities to the Complex Engineering Activity attributes with their evidence.
+
+\begin{longtable}{c >{\raggedright\arraybackslash}p{2.9cm} >{\raggedright\arraybackslash}p{6.3cm} >{\raggedright\arraybackslash}p{3.4cm}}
+\caption{Mapping of Complex Engineering Activities (As) to project implementation}
+\label{tab:activities_mapping} \\
+\toprule
+\textbf{As} & \textbf{Attributes} & \textbf{How As are addressed through the project} & \textbf{Evidence (Section / Appendix)} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{As} & \textbf{Attributes} & \textbf{How As are addressed through the project} & \textbf{Evidence (Section / Appendix)} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+A1 & Range of Resources & A public dataset of 155,163 examples, four pretrained encoders, a local graphics card, open libraries, the literature, stakeholders and supervisors. & Sections~\ref{sec:tools}, \ref{sec:dataset}, Appendix~\ref{app:team} \\
+A2 & Level of Interaction & An out of memory loader, invalid loss values, collapse to the majority class, a collapsed gate and interrupted runs had to be solved together, while three members worked on connected modules. & Table~\ref{tab:deviation}, Appendices~\ref{app:team}, \ref{app:cea} \\
+A3 & Innovation & A benchmark of dedicated Bangla and English detectors, a language gated fusion detector with a gated bottleneck, and a tokenizer based explanation of the language gap. & Sections~\ref{sec:fusion_design}, \ref{sec:result_analysis} \\
+A4 & Consequences for Society and the Environment & A good detector reduces the harm of false information while a wrong one can mislead; the report states its limits, keeps a human in the loop, and measures its energy use. & Sections~\ref{sec:impacts}, \ref{sec:constraints} \\
+A5 & Familiarity & The work goes beyond class exercises by combining classical, recurrent, transformer and fusion methods with formal significance testing in one study. & Chapter~\ref{cha:ResultsAndEvaluationU} \\
+\end{longtable}
+
+\section{Summary}
+
+The project follows recognised software, data and ethics standards, from traceable requirements and ISO/IEC 25010 quality characteristics to reproducible machine learning practice and the IEEE and ACM codes of ethics. Ethical, environmental and safety constraints directly shaped the design: honest reporting, a leakage free evaluation, a fairness measurement across languages, a measured footprint of about 5 kWh and 3 kg of carbon dioxide, and a recommendation of the lighter BanglaBERT for deployment. Table~\ref{tab:attr_summary} consolidates where each attribute is covered.
+
+\begin{table}[htbp]
+\centering
+\caption{Summary of attribute coverage}
+\label{tab:attr_summary}
+\small
+\begin{tabular}{l l l}
+\toprule
+\textbf{Group} & \textbf{Attributes covered} & \textbf{Main evidence} \\
+\midrule
+Knowledge Profiles & K3, K4, K5, K6, K7, K8 & Table~\ref{tab:kp} \\
+Complex Engineering Problem & P1, P2, P3, P4, P5, P6, P7 & Table~\ref{tab:cep_mapping}, Appendix~\ref{app:cep} \\
+Complex Engineering Activities & A1, A2, A3, A4, A5 & Table~\ref{tab:activities_mapping}, Appendix~\ref{app:cea} \\
+\bottomrule
+\end{tabular}
+\end{table}

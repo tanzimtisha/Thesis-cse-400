@@ -1,0 +1,116 @@
+% =====================================================================
+% Chapter 1: Introduction
+% =====================================================================
+This chapter introduces the problem of hallucination in language models, explains why it matters for Bangla speakers, and states the objectives, research questions, scope, expected outcomes and impacts of the project. It ends with an outline of the rest of the report.
+
+\section{Background and Motivation}\label{sec:motivation}
+
+Large language models such as ChatGPT, Gemini and Copilot are now a part of daily life. They are trained on huge amounts of text~\cite{gpt3,llama,gpt4} and then tuned to follow instructions~\cite{instructgpt}. Students use them for study, office workers use them for writing, and many people use them to ask simple factual questions. These models are very good at producing text that reads naturally. The problem is that a smooth answer is not always a correct answer. Sometimes the model states something with full confidence that is completely false. For example, if you ask for the chemical formula of water, a model may reply H2O2, which is actually hydrogen peroxide. The sentence is well formed and sounds certain, but the fact inside it is wrong. This behaviour is known as a hallucination~\cite{ji2023,huang2025}.
+
+Hallucinations are dangerous because most readers trust fluent text. A student may copy a wrong fact into an assignment, a patient may act on wrong health advice, and a reader may share a false claim with many others. As these models reach more people, the need to catch their false statements becomes more important. Our project studies this problem at the level of a single factual claim. We ask a simple question: given one claim, can a trained model decide whether it is true or hallucinated? We study this question in Bangla and English at the same time, using claims that appear in both languages, so that any difference we measure comes from the language and not from the content.
+The main motivation of this project is fairness across languages. English already has several well known benchmarks that measure hallucination, such as TruthfulQA~\cite{truthfulqa} and HaluEval~\cite{halueval}. Bangla, on the other hand, is spoken by more than 230 million people, yet it is still treated as a low resource language~\cite{joshi2020,alam2021} and is repeatedly left out of this research. Broad evaluations of ChatGPT already show that it is weaker in low resource languages than in English~\cite{bang2023,lai2023}. The multilingual SemEval 2025 shared task on hallucination detection covered fourteen languages and did not include Bengali~\cite{mushroom}. When the authors of Poly-FEVER tested large models such as ChatGPT and LLaMA on Bengali claims, those models performed close to chance~\cite{polyfever}. The one dedicated Bengali benchmark, BenHalluEval, measures how much large language models hallucinate, but it does not train a detector~\cite{benhallueval}. As a result, there is still no study that builds and compares dedicated detection models for Bangla and English on real claims. We believe this gap is worth closing.
+
+A second motivation is practical. A detector that needs a very large commercial model, or many calls to one, is slow and costly and needs an internet connection. A small fine tuned model can run offline on a single consumer graphics card. By training and comparing such detectors ourselves, from the raw data to the final significance tests, we learn which kinds of models actually help Bangla users and which only help English users. This understanding is useful for any future work on trustworthy language technology in Bangladesh.
+\section{Problem Statement}\label{sec:problem}
+
+A hallucination detector in our setting reads a single claim and decides whether it is correct or hallucinated. It has no access to the internet, to an encyclopedia, or to evidence documents during the test. It can only use the words of the claim and whatever knowledge its pretraining has stored. This makes the task hard by design.
+
+Three further problems make it easy to measure the task wrongly. First, the data is parallel: every claim exists in both English and Bangla. If the English version of a claim sits in the training set while its Bangla translation sits in the test set, a model can recognise the translated fact instead of judging it, and the test score becomes meaningless. Second, the labels are not balanced. About 60 percent of the claims are correct, so a model that always answers correct reaches 60 percent accuracy while catching no hallucination at all. Accuracy alone is therefore misleading. Third, any comparison between English and Bangla must hold the content fixed, otherwise a difference in scores may come from easier claims rather than from the language.
+
+The problem, then, is to train a range of detectors under a protocol that prevents translation leakage, handles the class imbalance, and compares the two languages fairly, and then to find out whether a model built specifically for this bilingual setting does better than the individual models it is made from.
+\section{Objectives of the Project}\label{sec:objectives}
+
+The overall aim of the project is to find out how well dedicated, lightweight models can detect hallucinated claims in Bangla and English, and what makes them fair or unfair across the two languages. The specific and measurable objectives are:
+
+\begin{enumerate}[leftmargin=*, label=\textbf{O\arabic*.}]
+    \item \textbf{Build a leakage free bilingual benchmark.} Turn the English and Bangla columns of Poly-FEVER into one cleaned detection dataset and split it at the claim level, so that no test claim, in either language, is seen during training. Success is measured by an automatic overlap check that must report zero shared claim identifiers.
+    \item \textbf{Train and compare a wide range of detectors.} Train at least nine detectors from four families, classical, recurrent, pretrained transformer and fusion, on exactly the same input and score them on exactly the same test set, using macro F1 as the main metric.
+    \item \textbf{Measure the language gap.} Score every detector separately on English and on Bangla claims that carry the same content, and relate the difference to the pretraining language and the tokenizer of each model.
+    \item \textbf{Design and test a bilingual fusion detector.} Design a model that joins a Bangla specialist encoder with a multilingual encoder through a learned language aware gate, and test whether it beats each encoder alone and a simple rule based router.
+    \item \textbf{Support every claim with statistics.} Back every comparison that bears on the research questions with a McNemar test and a paired bootstrap interval.
+    \item \textbf{Make the work reproducible on modest hardware.} Train everything on a single 16 GB consumer graphics card within about one day of computing time, and rebuild every table and figure from saved predictions.
+\end{enumerate}
+
+\section{Research Questions}\label{sec:rq}
+
+The project is organised around three research questions.
+
+\begin{enumerate}[leftmargin=*, label=\textbf{RQ\arabic*.}]
+    \item How well do classical, recurrent and pretrained transformer detectors identify hallucinated claims in Bangla and English when they see only the claim?
+    \item Does the language that a model was pretrained on explain the difference between its English and Bangla performance?
+    \item Does fusing a Bangla specialist encoder with a multilingual encoder through a learned language gate improve over each encoder alone, and over a simple rule that sends each claim to one of the two encoders?
+\end{enumerate}
+\section{Scope of the Work}\label{sec:scope}
+
+The boundaries of the project are set by the following choices.
+
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Languages.} Only Bangla and English are studied. The other nine languages of Poly-FEVER are ignored.
+    \item \textbf{Type of hallucination.} The project deals with factuality hallucinations, that is, statements that are false about the world. Faithfulness to a given source document is not studied.
+    \item \textbf{Unit of detection.} A detector judges one short factual claim at a time, not a whole paragraph or conversation, and gives a binary decision, correct or hallucinated.
+    \item \textbf{Claim only setting.} The detector sees only the text of the claim. It has no access to the internet, to an encyclopedia or to retrieved evidence, and it does not use the internal states of the model that wrote the claim.
+    \item \textbf{Data.} All claims come from Poly-FEVER, which is built from FEVER, Climate-FEVER and SciFact. The Bangla claims are machine translations of the English ones.
+    \item \textbf{Models.} The project uses encoders up to the base size, about 110 to 280 million parameters each, so that every model can be trained on one 16 GB graphics card. Very large generative models are not fine tuned.
+    \item \textbf{Deliverable.} The deliverable is a research benchmark with trained detectors, a reproducible pipeline and an analysis, not a deployed public service.
+\end{itemize}
+
+\section{Expected Outcomes}\label{sec:outcomes}
+
+At the end of the project we expected to deliver the following.
+
+\begin{enumerate}[leftmargin=*]
+    \item A cleaned and parallel Bangla and English hallucination detection dataset of about 155,000 examples with leakage free training, validation and test splits.
+    \item Nine trained detectors and one router, with their saved test predictions, covering classical, recurrent, transformer and fusion approaches.
+    \item A clear answer, backed by numbers, to how much the pretraining language and the tokenizer of a model change its performance on Bangla compared with English.
+    \item A new language gated fusion detector, together with an ablation of its gate, and an honest statistical verdict on whether it helps.
+    \item A resumable and reproducible pipeline that trains the models, caches their predictions and rebuilds all tables and figures automatically.
+    \item Practical guidance on which kind of detector should be used for Bangla users.
+\end{enumerate}
+
+\section{Impacts of the Project}\label{sec:impacts}
+
+A hallucination detector is meant to protect people from false information, but a wrong detector can also mislead them. This section discusses the likely effects of the project on society and culture, on health, safety and law, and on the environment.
+
+\subsection{Impact on Societal and Cultural Issues}\label{sec:impact_social}
+
+The use of language models in everyday life brings several social and ethical questions that we kept in mind while doing this work.
+
+False information is the first concern. A fluent but wrong answer can spread quickly because people trust text that reads well, and misinformation is one of the main risks of language models identified in earlier studies~\cite{weidinger2021,bender2021}. A tool that detects hallucinations can act as a small safety layer, warning a user that a statement may not be reliable. Our best detectors, however, are right on only about two out of three claims, so such a tool must be presented as a helper and never as a final judge.
+
+Fairness across languages is the second concern. Because English has far more resources than Bangla, speakers of Bangla often receive weaker and less tested technology. Our results show this unfairness directly: the English pretrained models we tested lose up to 0.136 macro F1 when they move from English to Bangla. Measuring this gap is a first step towards closing it.
+
+Data and privacy form the third concern. We use a public research dataset whose claims come from Wikipedia based fact checking, climate claims and scientific claims. It contains no private user data and no personal records. The Bangla claims in Poly-FEVER were produced by machine translation, which we note wherever it matters for the results.
+
+Responsible use is the final concern. A hallucination detector should support human judgement, not replace it. In serious areas such as health or law, a person must always stay in the loop, because both the chatbot and the detector can make mistakes.
+Our work also has a cultural side. Bangla is the language of daily life, education, news and religion for more than 230 million people, and the way people search for and share information is moving quickly to chatbots. If reliable tools exist only for English, Bangla speakers are pushed either to accept weaker tools or to switch to English, which excludes those who are not comfortable in it. By measuring detectors directly in Bangla and showing which models treat Bangla fairly, the project supports the use of Bangla as a first class language in trustworthy technology.
+
+\subsection{Impact on Health, Safety, and Legal Issues}\label{sec:impact_health}
+
+\textbf{Health.} People increasingly ask chatbots about symptoms, medicines and diet. A hallucinated answer in this area can cause real harm, for example a wrong dose or a false claim that a treatment works. The SciFact part of our data contains scientific and medical claims, so our detectors are partly tested on exactly this kind of statement. A detector can warn a reader that a health related answer may be false. However, our best detectors miss about half of the hallucinated claims. A missed hallucination is more dangerous than a false alarm in the health setting, so such a tool must never be presented as proof that an answer is safe, and medical decisions must always be checked with a qualified professional.
+
+\textbf{Safety.} False statements can also affect public safety, for example rumours during floods, cyclones or disease outbreaks, which spread fast on social media in Bangladesh. A detector that works in Bangla could be used as a first filter by fact checkers and moderators. Because a detector can also flag a true statement as false, its output should be used to prioritise human checking, not to delete content automatically.
+
+\textbf{Legal issues.} The project uses only public research data. Poly-FEVER and its source datasets are released for research with attribution, and the FEVER claims are derived from Wikipedia, whose text is shared under a Creative Commons attribution share alike licence. We use the data only for research, cite every source, and do not redistribute it under a different licence. All pretrained models and libraries are open source and used under their published licences. The data contains no personal or private records, so no personal data protection issue arises. If a detector were deployed to label public statements as false, its errors could harm the reputation of a person or organisation, so any deployment would need clear disclaimers and a way for people to appeal a decision.
+
+\subsection{Impact on Environment and Sustainability Issues}\label{sec:impact_env}
+
+Training deep learning models uses electricity, and very large models can leave a real carbon footprint~\cite{strubell2019}. We took several steps to keep our impact low. All training ran on a single consumer graphics card with 16 GB of memory instead of a large cluster. We used small and efficient transformer models, such as a distilled version of RoBERTa and the small version of DeBERTa, and we trained with 16 bit mixed precision~\cite{micikevicius2018,kalamkar2019}, which lowers both memory use and energy. Every neural model stops early once its validation score stops improving, so no model trains longer than it needs to.
+
+We also reused pretrained models instead of training a language model from scratch, which would need a huge amount of data and energy. Our pipeline saves the test predictions of every model the moment it finishes, so when a long run was interrupted by a crash or a closed terminal, only the model in progress had to be trained again rather than the whole benchmark. The rule based language router we evaluate needs no training at all. In total, the final benchmark used roughly fifteen hours of graphics card time.
+To check that these measures really kept the footprint small, we estimate the energy of the final benchmark. About 15 hours of training on one graphics card that draws roughly 300 to 350 watts at full load gives about 5 kWh. With an approximate emission factor of 0.6 kg of carbon dioxide per kWh for the Bangladesh grid, this is about 3 kg of carbon dioxide, similar to driving a small car for about 15 to 20 km. Section~\ref{sec:env_constraints} discusses these design choices and their trade offs in more detail.
+
+\section{Report Organization}\label{sec:organization}
+
+The rest of this report is organised as follows.
+
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Chapter~\ref{cha:LiteratureReviewU}, Background and Literature Review,} explains the core concepts used in the project and reviews earlier work on hallucination, fact verification, multilingual and Bangla resources, and model combination, ending with the research gap.
+    \item \textbf{Chapter~\ref{cha:SystemAnalysisAndDesignU}, System Analysis and Design,} presents the stakeholders and requirements, the architecture of the system and of the proposed fusion detector, the design alternatives we considered, and the algorithms in pseudocode.
+    \item \textbf{Chapter~\ref{cha:MethodologyAndImplementationU}, Methodology and Implementation,} describes the tools, the dataset, the preprocessing and splitting, the training of every model and the modules of the implementation.
+    \item \textbf{Chapter~\ref{cha:ResultsAndEvaluationU}, Results and Evaluation,} reports the experimental setup, the metrics, the results of every detector, the language and length ablations, the significance tests and a discussion of the findings.
+    \item \textbf{Chapter~\ref{cha:cost_time}, Project Planning and Budget,} gives the timeline and the estimated cost.
+    \item \textbf{Chapter~\ref{cha:AccreditationComponents}, Standards and Design Constraints,} covers standards, ethical, environmental and safety constraints, and the mapping to complex engineering problems and activities.
+    \item \textbf{Chapter~\ref{cha:ConclusionAndFutureWork}, Conclusion and Future Work,} summarises the work, its contributions and limitations, and the directions for future research.
+\end{itemize}
+
+The appendices contain the source code information, team responsibilities, ethics statement, evidence for the engineering problem and activity attributes, and additional figures.

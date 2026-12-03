@@ -1,0 +1,363 @@
+% =====================================================================
+% Chapter 4: Methodology and Implementation
+% =====================================================================
+This chapter explains how the design of Chapter~\ref{cha:SystemAnalysisAndDesignU} was built and run. It describes the methodological framework, the tools and technologies we used and why, the dataset, the preprocessing and splitting, the development and training of every detector, the modules of the implementation, and the hardware and software requirements.
+
+\section{Methodological Framework}\label{sec:framework}
+
+Our methodology brings together the dataset, nine trained detectors, one derived router and a careful testing plan. Two ideas guide every choice. First, the comparison must be fair, so every model reads the same input and is tested on the same claims. Second, the test must be honest, so no test claim may influence training in any language, and every claimed difference must survive a significance test.
+The project runs as one connected pipeline, shown in Figure~\ref{fig:pipeline}. Each step reads only what the step before it wrote.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  font=\footnotesize,
+  stage/.style={draw, rounded corners=2pt, align=center, text width=2.35cm, minimum height=1.55cm, fill=white},
+  flow/.style={-{Stealth[length=2mm]}, thick},
+]
+\node[stage] (a) {Poly-FEVER file\\77,973 claims in eleven languages};
+\node[stage, right=0.45cm of a] (b) {Clean and keep English and Bangla\\155,163 examples};
+\node[stage, right=0.45cm of b] (c) {Claim level split\\116,370 train\\38,793 test};
+\node[stage, right=0.45cm of c] (d) {Train nine detectors, save test predictions};
+\node[stage, right=0.45cm of d] (e) {Metrics, ablations, significance tests};
+\draw[flow] (a) -- (b);
+\draw[flow] (b) -- (c);
+\draw[flow] (c) -- (d);
+\draw[flow] (d) -- (e);
+\end{tikzpicture}
+\caption{The pipeline from the raw Poly-FEVER file to the final tables and figures.}
+\label{fig:pipeline}
+\end{figure}
+
+\subsection{Pipeline Stages}
+
+The pipeline of Figure~\ref{fig:pipeline} is carried out in five stages:
+
+\begin{enumerate}[leftmargin=*]
+    \item Read the raw Poly-FEVER file, keep the English and Bangla columns, clean the text and map the labels, as described in Section~\ref{sec:dataset}.
+    \item Split the claims into training and test sets at the claim level, and hold out a validation set from the training claims in the same way.
+    \item Train the classical models, then the BiLSTM, then the four transformers, then the two fusion models, one at a time. As soon as a model finishes, its predictions on the test set are saved to disk.
+    \item Build the language router from the saved predictions of BanglaBERT and XLM-R.
+    \item Compute every metric, both ablations, the significance tests and all figures from the saved predictions alone.
+\end{enumerate}
+
+Saving predictions immediately made the long training runs safe. Each saved file carries a fingerprint of the test set, made of its number of rows and a short hash of its claim identifiers in order. When a run was interrupted, the restarted run skipped every model whose predictions already matched the current test set and trained only the missing ones. The same fingerprint lets us prove that all models were scored on exactly the same 38,793 test examples.
+
+\subsection{Research Design}
+
+The project follows a quantitative, experimental and comparative research design. The research question is whether a detector that reads only a single claim, in Bangla or in English, can tell a correct statement from a hallucinated one, and whether the answer depends on the language. To answer it we hold everything fixed except the detector: every model sees the same claims, the same split, the same input text and the same labels, and is scored by the same metrics on the same test set. Any difference in the results can therefore be traced to the model and its tokenizer, and not to differences in the data or the evaluation.
+
+The detectors were chosen to cover the main families of text classifiers, from simple to complex:
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Classical models.} Logistic Regression and a linear SVM on hashed TF IDF features. They are fast, need no graphics card, and show how far word statistics alone can go.
+    \item \textbf{A recurrent model.} A BiLSTM trained from scratch, which reads the claim in order but has no pretrained knowledge.
+    \item \textbf{Pretrained transformers.} DistilRoBERTa and DeBERTa v3, which were pretrained mostly on English; XLM-R, which is multilingual; and BanglaBERT, which was pretrained on Bangla. Comparing them shows the effect of the pretraining language and of the tokenizer.
+    \item \textbf{Fusion models.} Our language gated fusion of BanglaBERT and XLM-R, and the same model without the gate (Fusion-NoGate), which serves as an ablation of the gate.
+    \item \textbf{A language router.} A rule that sends each claim to BanglaBERT or XLM-R by its script. It is built from saved predictions and is reported only as an upper bound, since its choice was informed by the test results.
+\end{itemize}
+
+\subsection{Design Principles}
+
+Four principles guided every decision in the methodology.
+\begin{enumerate}[leftmargin=*]
+    \item \textbf{Fair comparison.} All models receive the same input, a single claim with no evidence and no access to the model that produced it, and are trained with the same class weighted loss and the same stopping rule.
+    \item \textbf{No leakage.} Poly-FEVER gives the same claim in several languages. If the English version of a claim is in training and its Bangla version is in testing, the model can match the fact instead of judging it. The split is therefore made at the level of the claim identifier, so all language versions of a claim fall on the same side, and the code checks this after every split.
+    \item \textbf{Honest testing.} The test set is used only once, for the final scores. Model selection, early stopping and tuning use the validation set taken from the training claims. Every difference between two models is checked with a paired significance test before it is called a difference.
+    \item \textbf{Reproducibility and safety.} A fixed seed of 42, pinned library versions, a single script that rebuilds everything, and a prediction cache that survives interruptions make the whole benchmark repeatable on one computer.
+\end{enumerate}
+
+\subsection{Experimental Protocol}
+
+Each detector goes through the same protocol:
+\begin{enumerate}[leftmargin=*]
+    \item \textbf{Training.} The model is trained on the 116,370 training examples with the class weighted cross entropy loss, so that the smaller class is not ignored.
+    \item \textbf{Model selection.} After every epoch the macro F1 on the validation set is measured. Training stops when it has not improved for three epochs, with a limit of twelve epochs, and the best weights are restored.
+    \item \textbf{Testing.} The restored model predicts all 38,793 test examples once, and the predictions are saved together with the test set fingerprint.
+    \item \textbf{Scoring.} Accuracy, precision, recall and F1 for the hallucinated class, and macro F1 over both classes, are computed for the whole test set and separately for Bangla and English. The difference between the two languages is reported as the language gap.
+    \item \textbf{Significance.} Pairs of models are compared with the exact McNemar test on the same test examples, and a paired bootstrap gives a confidence interval for the difference in macro F1.
+    \item \textbf{Analysis.} Ablations by language and by claim length, the comparison of Fusion and Fusion-NoGate, and the tokenizer study, which counts how many pieces each tokenizer makes per word and how many claims it truncates, explain where and why the models differ.
+\end{enumerate}
+
+\subsection{Evaluation Criteria}
+
+Macro F1 is the main metric, because the two classes are not balanced and accuracy alone would reward a model that predicts the larger class. A model is said to be better than another only if the McNemar test gives a p value below 0.05 and the 95 percent paired bootstrap interval of the difference does not include zero. A result that is not significant, such as the tie between the fusion model and BanglaBERT, is reported as a tie and not as a win. The detailed metric definitions are given in Chapter~\ref{cha:ResultsAndEvaluationU}.
+\section{Tools, Libraries, and Technologies Used}\label{sec:tools}
+
+Table~\ref{tab:tools} lists every tool used in the project, its version, what it was used for and why it was chosen over the alternatives. Two software environments were used, because the last three models were trained after a move to Linux; where versions differ, both are given as Windows / Linux.
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{2.9cm} >{\raggedright\arraybackslash}p{2.0cm} >{\raggedright\arraybackslash}p{4.3cm} >{\raggedright\arraybackslash}p{4.3cm}}
+\caption{Tools, libraries and technologies used in the project}
+\label{tab:tools} \\
+\toprule
+\textbf{Tool} & \textbf{Version} & \textbf{Used for} & \textbf{Why chosen} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Tool} & \textbf{Version} & \textbf{Used for} & \textbf{Why chosen} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\multicolumn{4}{l}{\textit{Programming language and environment}} \\
+Python & 3.10 & All code: data loading, training, analysis, table and figure generation & The standard language of machine learning research, with mature libraries for every step \\
+Conda & 24.11 & Isolated environment (\texttt{oneclick}) with pinned library versions & Makes the environment reproducible and avoids conflicts between projects \\
+Windows Subsystem for Linux & WSL 2 & Linux environment for the final fusion and XLM-R runs & Newer PyTorch builds for the graphics card and better stability for long runs, without leaving the Windows machine \\
+Bash & 5.2 & \texttt{ONECLICK.sh}, a single script that trains missing models and rebuilds all results & One command reproduces the whole benchmark \\
+\midrule
+\multicolumn{4}{l}{\textit{Deep learning and machine learning}} \\
+PyTorch~\cite{pytorch} & 2.11 / 2.9.1 & BiLSTM, fine tuning of transformers, fusion model, mixed precision training & Flexible enough to build the custom gate and bottleneck; native bfloat16 mixed precision and CUDA support \\
+Hugging Face Transformers~\cite{transformers} & 4.49 / 5.3.0 & Loading pretrained encoders and their tokenizers, AdamW and linear warm up schedules & Gives identical interfaces for RoBERTa, DeBERTa, XLM-R and BanglaBERT, so all four are trained by the same code \\
+Hugging Face Hub checkpoints & n/a & DistilRoBERTa base, DeBERTa v3 small, XLM-R base, BanglaBERT & Freely available pretrained weights; no training of language models from scratch \\
+scikit-learn~\cite{sklearn} & 1.4 / 1.7.2 & Hashed TF IDF features, Logistic Regression, linear SVM with probability calibration, stratified splitting, metrics & Fast, well tested implementations of classical models and metrics \\
+NVIDIA CUDA & 12.8 & Running training on the graphics card & Required by PyTorch for GPU acceleration \\
+\midrule
+\multicolumn{4}{l}{\textit{Analysis and reporting}} \\
+NumPy and SciPy & 2.2 / 1.15 & Bootstrap resampling, exact binomial test for McNemar & Standard numerical tools; exact tests avoid approximation errors \\
+Matplotlib & 3.10 & Confusion matrices, bar charts, interval and language gap figures & Produces publication quality figures as PDF and PNG from scripts \\
+\LaTeX{} and TikZ & TeX Live 2025 & This report, the architecture diagrams and generated tables & Precise layout, automatic numbering and cross references, tables written directly by scripts \\
+\midrule
+\multicolumn{4}{l}{\textit{Project management and collaboration}} \\
+Git and GitHub & n/a & Version control of code and report, history of changes, sharing within the team & Tracks every change, lets three members work in parallel and serves as evidence of individual contributions \\
+Google Drive & n/a & Sharing the dataset, saved predictions and drafts & Large files that do not belong in version control \\
+Google Meet and WhatsApp & n/a & Team meetings and daily coordination & Free and familiar to all members \\
+\end{longtable}
+
+\section{Data Collection / Dataset Description}\label{sec:dataset}
+
+A detector can only be as trustworthy as the data it is trained and tested on. An early version of this project used a small hand written dataset, and every model scored almost perfectly on it because the wrong answers followed one easy pattern. We therefore moved to a large public benchmark with real, expert checked labels. This section describes that benchmark, how we turned it into a Bangla and English detection dataset, and how we split it so that no test claim can leak into training.
+\subsection{Source: Poly-FEVER}
+We use Poly-FEVER, a multilingual fact verification benchmark released for the study of hallucination detection~\cite{polyfever}. It holds 77,973 factual claims, and each claim is given in eleven languages. The claims come from three well known English sources: FEVER, whose claims are built from Wikipedia sentences~\cite{fever}, Climate-FEVER, which collects real claims about climate change~\cite{climatefever}, and SciFact, whose claims are written by experts from scientific papers~\cite{scifact}. Every claim carries one label, which is either true, meaning the evidence supports it, or false, meaning the evidence refutes it.
+
+The benchmark is stored as one large tab separated file in which each row is one claim written out in all eleven languages, next to a shared claim identifier and a single label. This parallel layout is valuable for us. Because the English and Bangla versions of a row are the same claim with the same label, any difference between how a model handles the two languages must come from the language and not from the content. We keep only the English and Bangla columns and ignore the other nine languages.
+
+The English claims are the original text of the source datasets, and the Bangla claims were produced by Google machine translation. The translation often leaves names and scientific terms in Latin letters, so a Bangla claim may mix two scripts.
+\subsection{From Fact Verification to Hallucination Detection}
+A refuted claim has exactly the shape of a hallucination. It is a fluent and confident statement about the world that happens to be false. A supported claim is a correct statement. We therefore treat every false claim as hallucinated and every true claim as correct, which gives the same binary framing as our base paper, HaluEval~\cite{halueval}. Table~\ref{tab:labelmap} shows the mapping. Throughout the report the hallucinated class is the positive class, because catching hallucinations is the goal.
+
+\begin{table}[htbp]
+\centering
+\caption{How Poly-FEVER labels map to our detection labels}
+\label{tab:labelmap}
+\small
+\begin{tabular}{l l l c}
+\toprule
+\textbf{Poly-FEVER label} & \textbf{Meaning} & \textbf{Our class} & \textbf{Label value} \\
+\midrule
+true & Evidence supports the claim & Correct & 1 \\
+false & Evidence refutes the claim & Hallucinated & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Most refuted claims in FEVER were written by human annotators, who took a true sentence and changed it, for example by swapping a name, altering a date or adding a negation. This makes them realistic false statements of the kind a chatbot might produce.
+\subsection{Schema and Statistics}
+After cleaning, the English and Bangla columns are stacked into one long table in which every row is one claim in one language. Table~\ref{tab:schema} shows its four columns and Table~\ref{tab:stats} gives the final numbers.
+
+\begin{table}[htbp]
+\centering
+\caption{The four columns of the cleaned dataset}
+\label{tab:schema}
+\small
+\begin{tabular}{l l p{8.4cm}}
+\toprule
+\textbf{Column} & \textbf{Type} & \textbf{Description} \\
+\midrule
+id & text & The Poly-FEVER claim identifier, shared by the English and Bangla versions of a claim \\
+language & text & en for English or bn for Bangla \\
+text & text & The cleaned claim, the only input any detector receives \\
+label & integer & 0 means hallucinated, 1 means correct \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Statistics of the cleaned Bangla and English dataset}
+\label{tab:stats}
+\small
+\begin{tabular}{l r}
+\toprule
+\textbf{Property} & \textbf{Value} \\
+\midrule
+Total examples & 155,163 \\
+Unique claims & 77,595 \\
+English examples & 77,595 \\
+Bangla examples & 77,568 \\
+Correct examples (label 1) & 93,118 (60.0 percent) \\
+Hallucinated examples (label 0) & 62,045 (40.0 percent) \\
+Mean and median length of English claims & 25.1 and 23 words \\
+Mean and median length of Bangla claims & 22.0 and 20 words \\
+Mean length of correct and hallucinated claims & 24.1 and 22.6 words \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two numbers deserve attention. First, the classes are not balanced. Six out of ten claims are correct, so a model that always answers correct reaches 60 percent accuracy without detecting anything. This is why we rank models by macro F1 and train them with a class weighted loss, as described in Section~\ref{sec:prelim}. Second, Bangla claims are about three words shorter than their English originals. This is partly because Bangla attaches endings to a word where English uses a separate small word such as of or to, so the same meaning needs fewer space separated words.
+\subsection{Example Claims}
+Two English claims from the dataset show what the detectors must judge. The claim \emph{Silver State Helicopters was founded in 1999 and expanded into flight training in 2003} is labelled correct. The claim \emph{The Lukacs Symposiums never took place at Bowling Green State University} is labelled hallucinated. Neither claim can be judged by grammar or style, since both are well formed and specific. A detector without evidence must rely on what its pretraining stored about these rather obscure entities, or on weaker hints such as the word never, which is more common in altered claims. Each claim also has a Bangla translation with the same label.
+\subsection{Exploratory Data Analysis}
+Figure~\ref{fig:eda} summarises the training split. The top left panel shows the 60 to 40 split between correct and hallucinated claims. The top right panel shows that the two languages are equally represented, since every claim appears once in each. The bottom left panel shows that most claims are between ten and forty words long and that Bangla claims are a little shorter. The bottom right panel shows that correct and hallucinated claims have very similar lengths, so length on its own gives a model almost no help.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\linewidth]{generated/eda_overview.png}
+\caption{Exploratory analysis of the training split: label balance, language share, claim length by language and claim length by label.}
+\label{fig:eda}
+\end{figure}
+
+\subsection{Scope of the Dataset}
+The benchmark covers encyclopaedic facts, mostly from Wikipedia, in original English and machine translated Bangla. This gives a large, parallel and expert labelled test bed for comparing detectors across the two languages.
+\section{Preprocessing Steps}\label{sec:preprocessing}
+
+\subsection{Loading and Cleaning}
+The standard dataset loading library ran out of memory on this file, because a small number of rows contain unmatched quotation marks that its parser cannot handle. We instead read the raw file directly, treat quotation marks as ordinary characters, and skip any row that does not have the expected fourteen columns. This keeps 77,595 of the 77,973 claims and drops 378 malformed rows, which is less than half of one percent. The step is deterministic, so every run keeps exactly the same claims.
+
+The cleaning itself is light on purpose. For each claim we remove one pair of wrapping quotation marks left over from the file conversion, turn doubled quotation marks back into single ones, and collapse runs of spaces into one space. We do not lowercase the text, remove stop words or cut words to their stems, because the pretrained transformers expect natural text and would lose information if it were changed. Twenty seven Bangla cells were empty after cleaning and were dropped, so the final dataset has 77,595 English claims and 77,568 Bangla claims.
+\subsection{Leakage Free Splits}
+The parallel layout creates a trap. If the English version of a claim is in the training set and its Bangla translation is in the test set, a model can recognise a fact it has already seen in another language, and the test score no longer measures detection. This is a form of data leakage, a common cause of overly optimistic results in machine learning~\cite{kaufman2012}. We therefore split by claim identifier and not by row. We place 25 percent of the unique claims in the test set, keep the share of correct and hallucinated claims the same on both sides, and send both language versions of every claim to the same side. The code checks after every split that no identifier appears in both sets, and a fixed random seed of 42 makes the split identical in every run.
+
+The neural models also need a validation set to decide when to stop training. We build it the same way, by holding out 15 percent of the training claims together with both of their language versions. Table~\ref{tab:splits} shows the resulting sizes.
+
+\begin{table}[htbp]
+\centering
+\caption{Dataset splits. Every split is made at the claim level, so the English and Bangla versions of a claim always stay together.}
+\label{tab:splits}
+\small
+\begin{tabular}{l r r r r}
+\toprule
+\textbf{Split} & \textbf{Claims} & \textbf{Examples} & \textbf{Hallucinated} & \textbf{Correct} \\
+\midrule
+Training, all & 58,196 & 116,370 & 46,533 & 69,837 \\
+\quad of which fitting & 49,467 & 98,915 & 39,495 & 59,420 \\
+\quad of which validation & 8,729 & 17,455 & 7,038 & 10,417 \\
+Test & 19,399 & 38,793 & 15,512 & 23,281 \\
+\quad English test & 19,399 & 19,399 & 7,756 & 11,643 \\
+\quad Bangla test & 19,394 & 19,394 & 7,756 & 11,638 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The English and Bangla test sets contain the same claims, apart from five claims whose Bangla text was empty, and they hold exactly the same number of hallucinated claims. When we later compare a model on English and on Bangla, we are therefore comparing it on the same facts written in two languages.
+\subsection{One Input for Every Model}
+Every detector receives the same input: the cleaned text of a single claim and nothing else. No model sees evidence documents, the claim identifier or the language column. We also do not hide Bangla from the English pretrained models. An earlier version of the project removed Bangla from DeBERTa's training data because the model was unstable on it, but that makes the comparison unfair and hides the very weakness we want to measure. In the final benchmark every model trains and is tested on both languages, and any weakness appears honestly in the language ablation.
+\subsection{Validation Split and Early Stopping}
+The BiLSTM, the four transformers and the two fusion models all use a validation set of 15 percent of the training claims, again held out at the claim level, to decide when to stop. After every epoch we measure macro F1 on the validation set. If it improves, we keep a copy of the weights. If it does not improve for three epochs in a row, training stops, and in every case the best copy is restored at the end, a standard form of early stopping~\cite{prechelt1998}. No neural model may train for more than twelve epochs.
+
+We stop on validation macro F1 on purpose. With 60 percent of the claims correct, a model that drifts towards always answering correct keeps a respectable accuracy, so stopping on accuracy can select exactly such a collapsed model. In our early experiments, transformers selected on accuracy drifted towards predicting the majority class. Macro F1 falls sharply for such a model, so it is a much safer signal. The classical models have no training epochs, so they are fitted once on the full training set with fixed settings.
+\section{Model Development / Algorithm Design}\label{sec:model_dev}
+
+\subsection{Handling Class Imbalance}
+Every neural model uses the class weighted cross entropy loss from Section~\ref{sec:prelim}. On our training data the weight of a hallucinated example is 1.252 and the weight of a correct example is 0.832, so a missed hallucination costs about one and a half times as much as a false alarm. Logistic Regression and the SVM use the equivalent balanced class weight option of scikit learn~\cite{sklearn}.
+\subsection{Models and Settings}
+Table~\ref{tab:models} lists the nine trained detectors. They span four families: classical models that read hashed TF IDF features, a recurrent BiLSTM that learns its own word vectors, pretrained transformer encoders, and our fusion models. The transformers differ in the language of their pretraining, which is the variable our second research question studies.
+
+\begin{table}[htbp]
+\centering
+\caption{The nine trained detectors. Parameter counts are approximate and, for the transformers, leave out the small classification layer.}
+\label{tab:models}
+\small
+\begin{tabular}{>{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}p{4.4cm} >{\raggedright\arraybackslash}p{3.2cm} r}
+\toprule
+\textbf{Detector} & \textbf{Base model} & \textbf{Pretraining language} & \textbf{Parameters} \\
+\midrule
+Logistic Regression & Hashed TF IDF of words and word pairs & None & 1 million \\
+SVM & Hashed TF IDF of words and word pairs & None & 1 million \\
+BiLSTM & Two layer bidirectional LSTM & None & 6 million \\
+RoBERTa & DistilRoBERTa base, 6 layers & English & 82 million \\
+DeBERTa & DeBERTa v3 small, 6 layers & English & 141 million \\
+XLM-R & XLM-R base, 12 layers & One hundred languages & 278 million \\
+BanglaBERT & BanglaBERT, 12 layers & Bangla & 110 million \\
+Fusion & BanglaBERT and XLM-R with a gated bottleneck & Bangla and multilingual & 389 million \\
+Fusion-NoGate & As Fusion, head may bypass the gate & Bangla and multilingual & 389 million \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The settings of each family are as follows.
+
+\textbf{Classical models.} Each claim is split into words and word pairs, and each one is hashed into one of $2^{20}$, about one million, slots~\cite{hashing}. TF IDF weighting with a logarithm on the counts is then applied. Logistic Regression uses the default regularisation strength of 1.0 and up to 1,000 optimisation steps. The SVM is a linear support vector machine with regularisation strength 1.0, wrapped in the probability calibration of scikit learn~\cite{platt1999}, which fits the SVM on several parts of the training data and averages their calibrated probabilities.
+
+\textbf{BiLSTM.} The BiLSTM splits each claim into words with a Unicode aware rule, so Bangla words are kept whole, and builds a vocabulary of the 30,000 most frequent words in the fitting portion of the training set. Words are mapped to vectors of 128 numbers and read by a two layer bidirectional LSTM with 256 hidden units in each direction and dropout 0.3. It uses the Adam optimizer~\cite{kingma2015} with learning rate 0.001, batches of 64 claims, and at most 128 words per claim.
+
+\textbf{Transformers.} Each transformer is fine tuned with a two class output layer on top. Claims are cut to at most 128 tokens and processed in batches of 32. We use the AdamW optimizer~\cite{adamw} with weight decay 0.01, a learning rate that warms up and then falls linearly, gradient clipping at 1.0~\cite{pascanu2013}, and bfloat16 mixed precision~\cite{micikevicius2018,kalamkar2019}, with the loss itself computed in full precision. Table~\ref{tab:hp} lists the per model settings. DeBERTa needs a smaller learning rate, a larger optimizer stability value and a longer warm up. Without them its loss turned into an invalid number within a few hundred steps.
+
+\begin{table}[htbp]
+\centering
+\caption{Training settings of the transformer detectors}
+\label{tab:hp}
+\small
+\begin{tabular}{>{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}p{3.4cm} >{\raggedright\arraybackslash}p{2.4cm} >{\raggedright\arraybackslash}p{1.9cm} r}
+\toprule
+\textbf{Model} & \textbf{Learning rate} & \textbf{Optimizer stability value} & \textbf{Warm up share} & \textbf{Batch} \\
+\midrule
+RoBERTa & 0.00002 & 0.00000001 & 10 percent & 32 \\
+DeBERTa & 0.00001 & 0.000001 & 20 percent & 32 \\
+XLM-R & 0.00002 & 0.00000001 & 10 percent & 32 \\
+BanglaBERT & 0.00002 & 0.00000001 & 10 percent & 32 \\
+Fusion, both variants & 0.00002 encoders, 0.001 new layers & 0.00000001 & 10 percent & 16 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\subsection{Training the Fusion Model}
+Both encoders are fine tuned together with the new layers, so the model fuses signals that have been adapted to the detection task rather than frozen features. The encoders and the new layers need very different step sizes. The encoders are already well trained, so they are updated gently with a learning rate of 0.00002. The new layers start from random values, so they use a learning rate of 0.001, fifty times larger. Giving different parts of a network different learning rates is known as discriminative fine tuning~\cite{howard2018}. All other settings follow the transformer baselines: the AdamW optimizer~\cite{adamw} with weight decay 0.01, a learning rate that warms up over the first 10 percent of steps and then falls linearly, a class weighted cross entropy loss, gradient clipping at 1.0, and 16 bit bfloat16 mixed precision. Because two encoders must fit in memory at once, the batch size is 16 instead of 32. Training stops early when the validation macro F1 has not improved for three epochs, with a limit of twelve epochs, and the best weights are restored.
+\section{System Implementation / Modules Description}\label{sec:modules}
+
+The implementation follows the five layers of Figure~\ref{fig:highlevel}. Table~\ref{tab:modules} lists the main modules, what each one does and which requirement it meets. All code is in the project repository described in Appendix~\ref{app:code}.
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{4.3cm} >{\raggedright\arraybackslash}p{6.2cm} >{\raggedright\arraybackslash}p{2.8cm}}
+\caption{Modules of the implementation}
+\label{tab:modules} \\
+\toprule
+\textbf{Module} & \textbf{Function} & \textbf{Requirements} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Module} & \textbf{Function} & \textbf{Requirements} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+Data loader and cleaner & Reads the raw tab separated file line by line, treats quotation marks as ordinary characters, skips malformed rows, cleans the text and maps the labels. & FR1, FR2 \\
+Splitter & Builds the claim level, stratified training, validation and test splits with seed 42, checks for overlap and computes the test set fingerprint. & FR3, NFR1, NFR7 \\
+Classical trainer & Hashed TF IDF features, Logistic Regression and the calibrated linear SVM. & FR6 \\
+BiLSTM trainer & Unicode aware word splitting, vocabulary building, the two layer BiLSTM and its training loop. & FR6 \\
+Transformer trainer & One shared fine tuning loop for RoBERTa, DeBERTa, XLM-R and BanglaBERT with per model settings, mixed precision and early stopping on validation macro F1. & FR6, NFR4 \\
+Fusion model & Script detector, two encoders, projections, language embedding, gate, gated bottleneck head, and the Fusion-NoGate variant, with separate learning rates for encoders and new layers. & FR4, FR5, FR7 \\
+Prediction cache & Saves the test predictions of each model as soon as it finishes, stores the test fingerprint and skips models whose cached predictions match. & FR8, NFR6 \\
+Router & Combines the cached predictions of BanglaBERT and XLM-R by script, with no training. & RQ3 \\
+Result rebuilder\newline \texttt{\small rebuild\_from\_cache.py} & Recomputes all metrics, confusion matrices and the language and length ablations from the cache. & FR9, NFR7 \\
+Significance analyser\newline \texttt{\small analyze\_results.py} & McNemar tests, paired bootstrap intervals, gate statistics and the oracle router search. & FR10, NFR3, NFR9 \\
+Report generator\newline \texttt{\small make\_tables.py}\newline \texttt{\small make\_figures.py}\newline \texttt{\small tokenizer\_stats.py} & Writes the \LaTeX{} tables and the figures of this report, and the tokenizer fragmentation table. & FR11 \\
+One click runner\newline \texttt{\small ONECLICK.sh} & Runs every step above in order inside the Linux environment. & NFR7 \\
+\end{longtable}
+
+All code is written in Python 3.10 with PyTorch~\cite{pytorch}, the Hugging Face Transformers library~\cite{transformers} and scikit learn~\cite{sklearn}. All training ran on one NVIDIA GeForce RTX 5060 Ti graphics card with 16 GB of memory. The six original baselines were trained in July 2026 on Windows with PyTorch 2.11, Transformers 4.49 and scikit learn 1.4. The two fusion models and XLM-R were trained in September 2026 in a Linux environment under the Windows Subsystem for Linux with PyTorch 2.9.1, Transformers 5.3.0 and scikit learn 1.7.2. Before training in the second environment we checked that it rebuilds exactly the same split, with the same test set fingerprint, so all models remain directly comparable.
+
+Every table and figure in Chapter~\ref{cha:ResultsAndEvaluationU} is produced by scripts from the saved predictions, without any retraining. The same scripts can rebuild all of them in a few minutes on an ordinary computer, as listed in Appendix~\ref{app:code}.
+\section{Hardware and Software Requirements}\label{sec:hwsw}
+
+Table~\ref{tab:hwsw} separates the environment used to develop and train the detectors from the much lighter environment needed to use a trained detector.
+
+\begin{table}[htbp]
+\centering
+\caption{Hardware and software requirements for development and for deployment}
+\label{tab:hwsw}
+\small
+\begin{tabular}{>{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}p{5.6cm} >{\raggedright\arraybackslash}p{5.6cm}}
+\toprule
+\textbf{Item} & \textbf{Development and training} & \textbf{Deployment of one trained detector} \\
+\midrule
+Graphics card & NVIDIA GeForce RTX 5060 Ti, 16 GB & Optional. BanglaBERT runs on a processor; a small graphics card speeds it up \\
+Processor & 64 bit multi core processor, 6 cores or more (Intel Core i5 / AMD Ryzen 5 class or better) & Any modern 64 bit processor \\
+Memory & 16 GB RAM or more, so that tokenized data, two encoders and the data loader fit together & About 2 GB free for BanglaBERT, about 4 GB for the fusion model \\
+Storage & About 30 GB free on an SSD for the dataset, pretrained and fine tuned model weights, checkpoints and the prediction cache & About 0.5 GB for BanglaBERT weights, about 1.6 GB for the fusion model \\
+Operating system & Windows 11 with WSL 2 (Ubuntu 22.04 LTS) & Windows, Linux or macOS \\
+Software & Python 3.10, PyTorch, Transformers, scikit-learn, CUDA, Conda, \LaTeX{} & Python 3.10, PyTorch and Transformers \\
+Network & Needed once to download data and pretrained models & Not needed; runs fully offline \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Summary}
+
+This chapter described how the system was built. The work followed a five step pipeline from the raw Poly-FEVER file to the final tables. We used Python with PyTorch, Transformers and scikit-learn, each chosen for a clear reason, and trained everything on one 16 GB graphics card. The dataset of 155,163 examples was cleaned lightly and split at the claim level into training, validation and test sets with no shared claim. Nine detectors were trained with class weighted loss and early stopping on validation macro F1, and every module, from the loader to the report generator, maps to a requirement of Chapter~\ref{cha:SystemAnalysisAndDesignU}. The next chapter reports the results.

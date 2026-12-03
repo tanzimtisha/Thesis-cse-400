@@ -1,0 +1,198 @@
+% =====================================================================
+% CSE 400 (4-2) Final Year Design Project Report
+% Built on the department template (CSE_400_Report_2025, main.tex).
+% Compile:  pdflatex main  ->  pdflatex main   (twice, for the contents)
+% =====================================================================
+\documentclass[12pt]{report}
+\usepackage{setspace}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[titletoc]{appendix}
+\usepackage{graphicx}
+\usepackage{listings}
+\graphicspath{ {images/}{./} }
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{1em}
+\usepackage{float}
+\usepackage{multirow}
+\usepackage{booktabs}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{colortbl}%
+  \newcommand{\myrowcolour}{\rowcolor[gray]{0.925}}
+\usepackage{cite}
+
+% ---- packages added for this report (not in the bare template) ----
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{enumitem}
+\usepackage[section]{placeins}  % floats never cross a section; no manual \FloatBarrier needed
+\usepackage{url}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,fit,shapes.geometric}
+
+% hyperlinks
+\usepackage{hyperref}
+\hypersetup{ colorlinks, citecolor=black, filecolor=black, linkcolor=black, urlcolor=blue }
+
+% blank page
+\usepackage{afterpage}
+\newcommand\blankpage{%
+    \null
+    \thispagestyle{empty}%
+    \addtocounter{page}{-1}%
+    \newpage}
+
+\usepackage{pgf}
+\usepackage{pgfpages}
+
+% page layout (template values)
+\usepackage{xcolor}
+\usepackage[a4paper, left=1.25in, right=1in, top=1in, bottom=1in]{geometry}
+\definecolor{myred}{HTML}{581000}
+\usepackage{fancyhdr}
+\usepackage{longtable}
+
+% font sizes of chapter, section and subsection (template values)
+\usepackage{ulem}
+\normalem
+\usepackage{lmodern}
+\usepackage{sectsty}
+\chapterfont{\fontsize{22pt}{22pt}\selectfont\bfseries}
+\sectionfont{\fontsize{16pt}{16pt}\selectfont\bfseries}
+\subsectionfont{\fontsize{14pt}{14pt}\selectfont\bfseries}
+
+\makeatletter
+\renewcommand\@seccntformat[1]{\csname the#1\endcsname\enspace}
+\makeatother
+
+\usepackage{caption}
+\usepackage{subcaption}
+\setcounter{page}{1}
+\setcounter{chapter}{0}
+
+% table column types (template values)
+\usepackage{array}
+\newcolumntype{Y}{>{\centering\arraybackslash}m{4.4cm}}
+\newcolumntype{X}{>{\centering\arraybackslash}m{7cm}}
+\newcolumntype{P}{>{\centering\arraybackslash}m{2.5cm}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}m{8cm}}
+\newcolumntype{M}{>{\raggedright\arraybackslash}m{3.7cm}}
+
+\renewcommand\bibname{References}
+\renewcommand{\arraystretch}{1.3}
+% line breaking: avoid big gaps between words without overfull lines
+\tolerance=1500
+\emergencystretch=3em
+\hbadness=3000
+% let floats share pages with text instead of leaving blank space
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.8}
+\setcounter{topnumber}{3}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{5}
+\setlength{\textfloatsep}{12pt plus 4pt minus 4pt}
+\setlength{\floatsep}{10pt plus 3pt minus 3pt}
+\setlength{\intextsep}{10pt plus 3pt minus 3pt}
+\raggedbottom
+
+\usepackage{nomencl}
+\makenomenclature
+
+% =====================================================================
+% PROJECT DETAILS -- change these once and they update everywhere
+% =====================================================================
+\newcommand{\reporttitle}{Detecting Hallucinations in GPT Style Responses: A Bilingual Bangla and English Benchmark}
+
+\newcommand{\studentA}{Md. Sufi Ahmed Sium}      \newcommand{\rollA}{22201066}
+\newcommand{\studentB}{Sumayea Akter Samia}  \newcommand{\rollB}{22201075}
+\newcommand{\studentC}{Tanzim Tabia}         \newcommand{\rollC}{22201080}
+
+% TODO: two versions of the report disagree on these. Values below are taken
+% from report_build_Thesis.pdf (the newer one). Confirm before submission.
+%   Old .tex: Faria Zarin Subah, Lecturer / Dr. Muhammad Towfiqur Rahman, Assistant Professor
+\newcommand{\supname}{Faria Zarin Subah}
+\newcommand{\supdesig}{Assistant Professor}
+\newcommand{\cosupname}{Rashik Rahman}
+\newcommand{\cosupdesig}{Assistant Professor}
+
+\newcommand{\headname}{\mbox{}}
+\newcommand{\headdesig}{Professor and Head}
+
+% Red placeholders: anything inside \ph{...} prints in red so it cannot be missed.
+\newcommand{\ph}[1]{\textcolor{red}{[#1]}}
+
+\newcommand{\extname}{\mbox{}}
+\newcommand{\extdesig}{\mbox{}}
+\newcommand{\submonth}{December 2026}
+\newcommand{\githuburl}{\url{https://github.com/tanzimtisha/Thesis-cse-400}}
+
+\begin{document}
+
+% page numbers roman for the front matter
+\renewcommand{\thepage}{\roman{page}}
+\newcommand{\etal}{\textit{et al. }}
+
+\input{chapters/titlepage}
+
+\setstretch{1.5}
+
+\input{chapters/declaration}
+\input{chapters/examiner}
+\input{chapters/acknowledgements}
+\input{chapters/abstract}
+
+\tableofcontents
+
+\setlength{\parskip}{0pt}
+
+\clearpage\phantomsection
+\addcontentsline{toc}{chapter}{List of Figures}
+\listoffigures
+\clearpage\phantomsection
+\addcontentsline{toc}{chapter}{List of Tables}
+\listoftables
+
+% =====================================================================
+% CHAPTERS -- arabic page numbers from here
+% =====================================================================
+\clearpage
+\setcounter{page}{1}
+\setcounter{chapter}{0}
+\renewcommand{\thepage}{\arabic{page}}
+
+\setlength{\parskip}{1em}
+
+\chapter{Introduction}\label{cha:introduction}
+\input{chapters/ch1_introduction}
+
+\chapter{Background and Literature Review}\label{cha:LiteratureReviewU}
+\input{chapters/ch2_background_literature}
+
+\chapter{System Analysis and Design}\label{cha:SystemAnalysisAndDesignU}
+\input{chapters/ch3_system_analysis_design}
+
+\chapter{Methodology and Implementation}\label{cha:MethodologyAndImplementationU}
+\input{chapters/ch4_methodology_implementation}
+
+\chapter{Results and Evaluation}\label{cha:ResultsAndEvaluationU}
+\input{chapters/ch5_results_evaluation}
+
+\chapter{Project Planning and Budget}\label{cha:cost_time}
+\input{chapters/ch6_planning_budget}
+
+\chapter{Standards and Design Constraints}\label{cha:AccreditationComponents}
+\input{chapters/ch7_standards_cep}
+
+\chapter{Conclusion and Future Work}\label{cha:ConclusionAndFutureWork}
+\input{chapters/ch8_conclusion}
+
+% References (numbered in order of first citation, IEEE-like)
+\input{chapters/references}
+
+\appendix
+\input{chapters/appendices}
+
+\end{document}

@@ -1,0 +1,232 @@
+% =====================================================================
+% Chapter 5: Results and Evaluation
+% =====================================================================
+This chapter evaluates the system. It first describes the experimental setup and the metrics, then reports the results of the nine detectors and the router, compares them with the baselines and with earlier work, discusses what the findings mean for the research questions, and states the limitations of the evaluation.
+
+\section{Experimental Setup}\label{sec:setup}
+
+All experiments ran on one NVIDIA GeForce RTX 5060 Ti graphics card with 16 GB of memory, in the environments listed in Section~\ref{sec:tools}. Every detector was trained on the 98,915 fitting examples, stopped on the 17,455 validation examples, and scored once on the same 38,793 test examples, 19,399 English and 19,394 Bangla, which contain the same claims in the two languages. The split uses seed 42, and the test set fingerprint confirms that every model was scored on exactly the same rows in the same order. The settings of each model are given in Tables~\ref{tab:models} and \ref{tab:hp}.
+
+\subsection{Evaluation Protocol and Significance Testing}\label{sec:significance}
+
+Every model is scored on the same 38,793 test examples. We report accuracy, precision, recall and F1 for the hallucinated class, and macro F1 over both classes, which is our main metric. For reference, a model that always answers correct scores 0.600 accuracy but only 0.375 macro F1 on this test set.
+
+We run two ablation studies on the saved predictions. The language ablation scores each model separately on the English and the Bangla test claims and reports the difference, English minus Bangla. Because both halves of the test set contain the same claims, this difference measures the effect of the language alone. The length ablation splits the test set at the median claim length of 22 words and compares short with long claims.
+
+For every comparison that bears on our research questions we run two significance tests, the McNemar test and the paired bootstrap, described in Section~\ref{sec:prelim}. The McNemar test uses the exact binomial distribution of the disagreements. The paired bootstrap~\cite{koehn2004} draws 2,000 resampled test sets with a fixed seed and reports the 95 percent interval of the macro F1 difference. We fixed the list of comparisons in advance: Fusion against each of its two encoders, Fusion against Fusion-NoGate, and the router against Fusion and against BanglaBERT.
+
+One further analysis is reported only as an upper bound and never as a result. If we try every possible pair of detectors, one for Bangla claims and one for English claims, and keep the pair that scores best on the test set, the winning score is inflated, because the test set was used to make the choice. We call this the oracle router. It shows how much room a router could have in principle, but it is not a fair measurement of any model.
+\section{Performance Metrics}\label{sec:perf_metrics}
+
+The metrics are defined in Section~\ref{sec:metrics_def}; here we state them in the form used for evaluation. Let $TP$, $FP$, $FN$ and $TN$ be the numbers of true positives, false positives, false negatives and true negatives, with the hallucinated class as the positive class.
+
+\subsection{Accuracy}
+\begin{equation}
+\text{Accuracy} = \frac{TP + TN}{TP + FP + FN + TN}
+\end{equation}
+Accuracy is the share of all test claims classified correctly. Because 60 percent of the claims are correct, a model that always answers correct already reaches 0.600, so accuracy is reported but not used to rank models.
+
+\subsection{Precision}
+\begin{equation}
+\text{Precision} = \frac{TP}{TP + FP}
+\end{equation}
+Precision tells how often a claim flagged as hallucinated really is hallucinated. Low precision means many false alarms on true claims.
+
+\subsection{Recall}
+\begin{equation}
+\text{Recall} = \frac{TP}{TP + FN}
+\end{equation}
+Recall tells what share of the real hallucinations the detector catches. For a safety tool this is the most important single number, because a missed hallucination is the costly error.
+
+\subsection{F1 Score and Macro F1}
+\begin{equation}
+F1 = \frac{2 \cdot \text{Precision} \cdot \text{Recall}}{\text{Precision} + \text{Recall}}, \qquad
+\text{Macro F1} = \frac{F1_{\text{hallucinated}} + F1_{\text{correct}}}{2}
+\end{equation}
+F1 balances precision and recall for the hallucinated class. Macro F1, our main metric, averages the F1 of both classes, so it cannot be raised by ignoring either class. The always correct model scores only 0.375 macro F1.
+
+\subsection{Significance Measures}
+The McNemar $p$ value tells whether two models make significantly different errors on the same test claims, and the 95 percent paired bootstrap interval tells whether a difference in macro F1 is larger than chance. Both are described in Section~\ref{sec:sig_bg}.
+
+\section{Result Analysis}\label{sec:result_analysis}
+
+This section reports what the nine trained detectors and the router achieved on the 38,793 test examples. We first compare all models, then study the gap between English and Bangla, then test whether our fusion model helps, and finally look at claim length and at how the models trained. Every number comes directly from the saved test predictions, and all tables and figures are generated by scripts rather than typed by hand. The only exceptions are the significance table and the training table, whose values are copied from the output of the analysis script and from the training logs.
+\subsection{Overall Comparison}
+Table~\ref{tab:results} gives the main results, sorted by macro F1, and Figure~\ref{fig:macroci} shows the macro F1 of every model with its 95 percent bootstrap interval.
+
+\input{generated/table_main}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\linewidth]{generated/fig_macro_f1_ci.pdf}
+\caption{Macro F1 on the test set with 95 percent bootstrap intervals. Green marks the baselines and violet marks our fusion models and the router. The vertical line is the best single model, BanglaBERT.}
+\label{fig:macroci}
+\end{figure}
+
+Four findings stand out.
+
+\textbf{The task is hard for every model.} All detectors fall between 0.583 and 0.642 macro F1. A model that always answers correct would score 0.375, so every detector learns something real, but none comes close to reliable detection. Reading only the claim, even the best model catches about half of the hallucinated claims. The Fusion model, for example, flags 7,702 of the 15,512 hallucinated test claims and raises a false alarm on 5,103 of the 23,281 correct ones, about one in five, as its confusion matrix in Figure~\ref{fig:cm} shows.
+
+\textbf{Models that read Bangla well are on top.} The four best rows, BanglaBERT at 0.6416, Fusion at 0.6409, the router at 0.6386 and Fusion-NoGate at 0.6370, all contain the Bangla pretrained BanglaBERT. Their bootstrap intervals overlap heavily, so these four cannot be ranked with confidence from macro F1 alone. DeBERTa follows at 0.6300 and XLM-R at 0.6226.
+
+\textbf{Pretraining helps, but not always.} Logistic Regression, with no pretraining at all, reaches 0.6116 and beats both the BiLSTM at 0.5961 and RoBERTa at 0.5831. RoBERTa is last because, as the next subsection shows, it almost fails on Bangla.
+
+\textbf{Accuracy alone would mislead.} The SVM has the fourth highest accuracy, 0.6580, and the highest precision, 0.6274, yet it catches only 35.6 percent of the hallucinations and sits eighth on macro F1. A likely reason is its probability calibration~\cite{niculescu2005}, which fits the probabilities to the true 60 to 40 class balance and so moves decisions back towards the majority class that the class weights had pushed it away from. The router shows the opposite pattern: its accuracy is lower than that of BanglaBERT, but its recall is higher than that of every model above it, and it has the highest F1 on the hallucinated class of all rows.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.45\linewidth]{generated/cm_BanglaBERT.png}\hfill
+\includegraphics[width=0.45\linewidth]{generated/cm_Fusion.png}\\[0.3cm]
+\includegraphics[width=0.45\linewidth]{generated/cm_XLM-R.png}\hfill
+\includegraphics[width=0.45\linewidth]{generated/cm_RoBERTa.png}
+\caption{Confusion matrices on the test set for BanglaBERT, Fusion, XLM-R and RoBERTa. Rows are the true class and columns the predicted class. The remaining matrices are in Appendix~\ref{app:figures}.}
+\label{fig:cm}
+\end{figure}
+
+\subsection{The Gap Between English and Bangla}
+Table~\ref{tab:abl_lang} scores every model separately on the English and the Bangla halves of the test set, which contain the same claims. Figure~\ref{fig:langgap} shows the same numbers with each model labelled by the language of its pretraining.
+
+\input{generated/table_language}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.95\linewidth]{generated/fig_language_gap.pdf}
+\caption{Macro F1 on English claims (blue) and on the same claims in Bangla (orange). The number on the right is the English score minus the Bangla score.}
+\label{fig:langgap}
+\end{figure}
+
+The gap follows the language of pretraining very closely. The two English pretrained encoders lose the most when they move to Bangla: RoBERTa drops by 0.136, from 0.649 to 0.513, and DeBERTa by 0.092, from 0.676 to 0.584. On Bangla, RoBERTa is close to guessing. The multilingual XLM-R narrows the gap to 0.018. Every model that contains Bangla pretraining, namely BanglaBERT, both fusion models and the router, does slightly better on Bangla than on English. The models without pretraining sit in between, with gaps from 0.018 for the BiLSTM to 0.048 for the SVM, so even they find the translated Bangla claims somewhat harder.
+
+The best English score of all belongs to DeBERTa, at 0.676, while the best Bangla score belongs to BanglaBERT, at 0.646. No single model is best in both languages.
+
+Table~\ref{tab:tokenizer} points to one concrete cause of the large gaps. It shows how finely each tokenizer cuts the test claims. All four tokenizers cut English into about 1.3 to 2.2 pieces per word. On Bangla, the RoBERTa tokenizer produces 13.1 pieces per word, because it falls back to single bytes for letters it never learned. A typical Bangla claim then becomes 269 tokens long, far beyond the input limit of 128, so 92.7 percent of Bangla claims are cut short and RoBERTa sees only about the first ten words of a twenty word claim. DeBERTa cuts Bangla into 6.3 pieces per word and truncates half of the Bangla claims. XLM-R and BanglaBERT read almost every claim in full in both languages. The order of the Bangla fragmentation, from RoBERTa through DeBERTa and XLM-R to BanglaBERT, is exactly the order of the language gap. This agrees with earlier findings that tokenizers treat languages unequally~\cite{rust2021,petrov2023}, and shows that the unequal treatment carries through to hallucination detection.
+
+\input{generated/table_tokenizer}
+
+\subsection{Does the Fusion Model Help?}\label{sec:fusion_help}
+Table~\ref{tab:sig} gives the significance tests for the five comparisons we fixed in advance. For each pair it shows the difference in macro F1 with its bootstrap interval, the number of test examples that only one of the two models gets right, and the McNemar p value.
+
+\begin{table}[htbp]
+\centering
+\caption{Head to head significance tests on the test set. The difference is the macro F1 of the first model minus that of the second. The interval is a 95 percent paired bootstrap interval from 2,000 resamples. The First and Second columns count the test examples that only the first or only the second model classifies correctly.}
+\label{tab:sig}
+\small
+\begin{tabular}{>{\raggedright\arraybackslash}p{3.3cm} r c r r r}
+\toprule
+\textbf{Comparison} & \textbf{Diff.} & \textbf{95\% interval} & \textbf{First} & \textbf{Second} & \textbf{McNemar p} \\
+\midrule
+Fusion vs BanglaBERT & $-0.0007$ & $[-0.0047,\ +0.0034]$ & 2,992 & 2,993 & 1.00 \\
+Fusion vs XLM-R & $+0.0184$ & $[+0.0129,\ +0.0238]$ & 5,998 & 4,869 & $2.5 \times 10^{-27}$ \\
+Fusion vs Fusion-NoGate & $+0.0039$ & $[-0.0001,\ +0.0079]$ & 3,066 & 2,846 & 0.0044 \\
+Router vs Fusion & $-0.0024$ & $[-0.0074,\ +0.0024]$ & 3,895 & 4,296 & $9.9 \times 10^{-6}$ \\
+Router vs BanglaBERT & $-0.0031$ & $[-0.0070,\ +0.0009]$ & 2,405 & 2,807 & $2.7 \times 10^{-8}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Fusion against BanglaBERT is a tie.} The difference is $-0.0007$, the interval is centred on zero, and the two models win almost exactly the same number of disagreements, 2,992 against 2,993, giving a McNemar p value of 1.00. Our fusion model therefore performs on par with the best single model.
+
+\textbf{Fusion clearly beats its multilingual encoder.} Against XLM-R, Fusion gains 0.0184 macro F1, the whole interval lies above zero, and Fusion wins 1,129 more disagreements than XLM-R. Adding BanglaBERT to XLM-R through the gate helps a great deal.
+
+\textbf{The gated bottleneck helps a little, at the edge of significance.} Fusion scores 0.0039 above Fusion-NoGate. The McNemar test says the two models make significantly different errors, with p equal to 0.0044, but the bootstrap interval of the macro F1 difference just touches zero. The fairest summary is a small and consistent advantage for forcing information through the gate, which a second training run with a different random seed would be needed to confirm.
+
+\textbf{The learned gate beats the hard switch on errors, not on macro F1.} Fusion makes significantly fewer errors than the router, winning 4,296 disagreements against 3,895, and its accuracy is 0.010 higher. The macro F1 difference, however, is inside the noise, because the router catches more hallucinations at the cost of more false alarms. The router also does not beat BanglaBERT alone: BanglaBERT makes significantly fewer errors, and the macro F1 difference is again within the noise.
+
+The reason is visible in Table~\ref{tab:abl_lang}. A router can only gain if its English side is better than BanglaBERT on English claims. XLM-R is not: it scores 0.632 on English against 0.638 for BanglaBERT, and it is also weaker on Bangla. Sending English claims to XLM-R therefore replaces good answers with slightly worse ones.
+
+\textbf{What the gate learned.} We measured the average gate value, the weight given to BanglaBERT, over the test claims of each language. In Fusion it is 0.563 on Bangla claims and 0.584 on English claims. In Fusion-NoGate it is 0.476 and 0.490. The gate therefore leans slightly towards BanglaBERT in both languages, and slightly more so for English. This is not the pattern the design intended, which was to trust BanglaBERT on Bangla and XLM-R on English. It is, however, consistent with the finding above that BanglaBERT is the stronger encoder in both languages on this data. The gate value is a mix of learned projections number by number, so it should be read as a rough indication of reliance and not as an exact share.
+
+\textbf{The oracle router, an upper bound only.} If we search every pair of detectors, one for Bangla and one for English, and keep the pair that scores best on the test set, the winner is BanglaBERT for Bangla with DeBERTa for English, at 0.6611 macro F1. This number was chosen by looking at the test set, so it is not a result and must not be compared with the rows of Table~\ref{tab:results}. It only shows that about 0.02 macro F1 of headroom exists when the English side is a genuinely stronger English model, which is a direction for future work.
+\subsection{Claim Length}
+Table~\ref{tab:abl_len} splits the test set at the median length of 22 words. Every model does better on short claims than on long ones. The gap is largest for the strongest transformers, 0.038 for BanglaBERT, 0.037 for the router and 0.032 for XLM-R, and smallest for Logistic Regression, 0.006. One likely reason is that a long claim usually packs several facts together, and a single altered detail inside it is harder to notice than in a short claim with one fact.
+
+\input{generated/table_length}
+
+\subsection{Training Behaviour}
+Table~\ref{tab:training} summarises how the neural models trained. RoBERTa and XLM-R stopped early once their validation macro F1 stopped improving. The BiLSTM reached its best validation score at epoch 9 and stopped at the limit of twelve epochs. BanglaBERT, DeBERTa and both fusion models were still finding small validation gains late in training and also ran to the limit.
+
+\begin{table}[htbp]
+\centering
+\caption{Training history of the neural detectors. The best epoch is the one whose weights were restored. The last column is the training loss in the final epoch.}
+\label{tab:training}
+\small
+\begin{tabular}{l >{\raggedright\arraybackslash}p{1.8cm} >{\raggedright\arraybackslash}p{1.8cm} >{\raggedright\arraybackslash}p{3.2cm} >{\raggedright\arraybackslash}p{2.6cm}}
+\toprule
+\textbf{Model} & \textbf{Epochs run} & \textbf{Best epoch} & \textbf{Best validation macro F1} & \textbf{Final training loss} \\
+\midrule
+BiLSTM & 12 & 9 & 0.6074 & 0.464 \\
+RoBERTa & 9 & 6 & 0.5951 & 0.453 \\
+DeBERTa & 12 & 10 & 0.6371 & 0.397 \\
+XLM-R & 8 & 5 & 0.6273 & 0.378 \\
+BanglaBERT & 12 & 11 & 0.6490 & 0.118 \\
+Fusion & 12 & 10 & 0.6429 & 0.127 \\
+Fusion-NoGate & 12 & 11 & 0.6464 & 0.128 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The table also shows strong overfitting in the models built on BanglaBERT. Their training loss falls from about 0.67 to about 0.12, while their validation macro F1 gains less than 0.01 after about the fifth epoch. They are memorising the training claims rather than learning more general rules. Restoring the best validation weights protects the reported scores, and more epochs are unlikely to help much. A final warning comes from the fusion models themselves. Fusion-NoGate had the higher validation score, 0.6464 against 0.6429, but the lower test score, 0.6370 against 0.6409. Differences of a few thousandths between these models are simply not stable, which is why we rely on significance tests rather than on the ranking alone.
+\section{Comparison with Baseline / Existing Approaches}\label{sec:comparison}
+
+\textbf{Against our own baselines.} The pretrained models that can read Bangla clearly beat the simpler baselines. BanglaBERT, at 0.6416 macro F1, is 0.030 above Logistic Regression, 0.039 above the SVM and 0.046 above the BiLSTM. The fusion model is 0.018 above XLM-R with a McNemar $p$ of $2.5 \times 10^{-27}$, and statistically tied with BanglaBERT. The English pretrained RoBERTa, at 0.5831, falls below all three baselines without pretraining, which shows that pretraining helps only when the model can actually read the language.
+
+\textbf{Against earlier work.} Direct numerical comparison with published systems is limited, because no earlier study trains claim only detectors on the Bangla and English part of Poly-FEVER with a claim level split. Table~\ref{tab:existing} therefore places our results next to the closest published settings.
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{3.4cm} >{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}p{2.4cm} >{\raggedright\arraybackslash}p{4.7cm}}
+\caption{Our results next to the closest published approaches}
+\label{tab:existing} \\
+\toprule
+\textbf{Work} & \textbf{Setting} & \textbf{Languages} & \textbf{Reported outcome and relation to ours} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Work} & \textbf{Setting} & \textbf{Languages} & \textbf{Reported outcome and relation to ours} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+Poly-FEVER~\cite{polyfever} & Prompting ChatGPT and LLaMA models to verify claims, no training & Eleven, including Bengali & Close to chance on Bengali. Our trained BanglaBERT reaches 0.646 macro F1 on Bangla, well above the 0.375 floor, with a model of 110 million parameters. \\
+Schuster et al.~\cite{schuster} & Claim only classifier on FEVER & English & Well above chance, partly through give away wording. Our English scores, up to 0.676 for DeBERTa, confirm that claim only detection is possible but limited. \\
+Lee et al.~\cite{lee2020} & Language model as a closed book fact checker on FEVER & English & Beat a random baseline in the zero shot setting. Our study extends the closed book setting to Bangla and to the effect of the pretraining language. \\
+BenHalluEval~\cite{benhallueval} & Measures how often large models hallucinate in Bengali, judged by a language model & Bengali, code mixed & Evaluates generators, trains no detector, so it is complementary to ours. \\
+\end{longtable}
+
+\section{Discussion on Findings}\label{sec:discussion}
+
+This section interprets the results, answers the three research questions, and states plainly what our experiments can and cannot show.
+\subsection{Answering the Research Questions}
+\textbf{RQ1: How well do the detectors work when they see only the claim?} Moderately at best. Every detector beats the trivial floor of 0.375 macro F1, and the best reach about 0.64, but even the best catch only about half of the hallucinated claims while raising a false alarm on about one in five correct claims. Pretrained transformers that can read Bangla are the strongest group, a simple Logistic Regression is a surprisingly strong baseline, and an English only transformer that cannot read Bangla well can fall below it.
+
+\textbf{RQ2: Does the pretraining language explain the gap between English and Bangla?} Yes, clearly. The more English centred the pretraining, the larger the loss on Bangla: 0.136 for RoBERTa, 0.092 for DeBERTa, 0.018 for the multilingual XLM-R, and a small advantage for Bangla in every model that contains BanglaBERT. This is the strongest and most consistent finding of the project.
+
+\textbf{RQ3: Does fusing a Bangla encoder with a multilingual encoder help?} Partly. The fusion model is far better than its multilingual encoder alone, and it makes significantly fewer errors than a hard router between the same two encoders. It does not, however, beat BanglaBERT alone, with which it is statistically tied. The gated bottleneck gives a small advantage over letting the classifier bypass the gate, at the edge of significance.
+\subsection{Why Claim Only Detection Is Hard}
+A detector in our setting has no evidence to check. For a claim such as the founding year of a small helicopter company, the only possible sources of an answer are facts stored during pretraining~\cite{petroni2019,lee2020} and hints in the wording of the claim. Many Poly-FEVER claims are about obscure moths, plants, football players and small places, which a model of this size is unlikely to have memorised. Scores in the low sixties are therefore what one should expect, and they are not a sign of a broken pipeline.
+
+The part of the signal that the models do find may come partly from wording rather than knowledge. Schuster and colleagues showed that claim only models on FEVER exploit give away patterns such as negation words, which annotators used more often when they wrote false claims~\cite{schuster}. Similar shortcuts are well documented in other language tasks~\cite{gururangan2018,poliak2018} and are a general risk in deep learning~\cite{geirhos2020}. Our claims come mostly from FEVER, so our detectors can learn the same habits. We did not measure how much of each model's score comes from such patterns. This is one reason why we present our detectors as a benchmark of the task, not as a finished fact checking tool.
+\subsection{How Pretraining Language Creates the Gap}
+The tokenizer measurements give a concrete mechanism for the language gap. A tokenizer learned mostly from English text has few or no pieces for Bangla, so it breaks each Bangla word into many tiny fragments. This hurts in two ways. First, the model has seen almost no evidence of what those fragments mean. Second, the input grows so long that it no longer fits. RoBERTa never sees the end of 92.7 percent of the Bangla claims, and DeBERTa misses the end of half of them. A detector cannot judge a detail it never reads, and the altered detail of a false claim can sit anywhere in the sentence.
+
+Our experiment cannot fully separate these two effects. Part of the gap of the English models is simply lost text, and part is the lack of Bangla knowledge. A follow up study could raise the input limit for the English models or compare the models only on Bangla claims that fit within the limit. Earlier work on multilingual models points to both effects: tokenizer quality matters~\cite{rust2021}, and languages with little pretraining data are served worse~\cite{wu2020}. What the experiment does show is that the practical outcome is the same: an English pretrained encoder applied to Bangla, with the standard input length, performs far worse than on the same facts in English.
+
+The models without pretraining also show a gap, from 0.018 to 0.048. Two plausible reasons are the machine translation, which can make the Bangla wording less regular, and the richer word endings of Bangla, which spread one word over many surface forms and make word based features sparser. We did not test these explanations directly.
+
+A final observation is that BanglaBERT is also strong on English, at 0.638, better than the multilingual XLM-R at 0.632. Its tokenizer still reads English in full, at 2.2 pieces per word, and since much of the useful signal on this dataset may be in wording rather than in world knowledge, a strong encoder can learn it during fine tuning even in a language it has seen less of. We offer this as a hypothesis, not as a tested result.
+\subsection{Why the Fusion Model Ties Rather Than Wins}
+The fusion model rests on the idea that its two encoders are good at different things. On this dataset that premise does not hold. XLM-R is weaker than BanglaBERT on Bangla, 0.614 against 0.646, and also on English, 0.632 against 0.638, so it offers little that BanglaBERT lacks. The gate appears to have learned exactly this, since it gives BanglaBERT slightly more weight in both languages. The fusion model therefore behaves much like BanglaBERT, which explains both the tie with BanglaBERT and the large gain over XLM-R.
+
+The same reasoning explains why the router does not help. Sending English claims to XLM-R replaces BanglaBERT's answers with slightly worse ones. The oracle router shows the other side of the argument: when the English side is DeBERTa, which is much better than BanglaBERT on English, combining the two gains about 0.02 macro F1. That pair was chosen on the test set, so the number is only an upper bound, but it suggests that combining encoders does pay when they are truly complementary. Our results therefore suggest that closing the bilingual gap is at least as much a question of choosing the right encoder for each language as of mixing representations, and that a partner encoder must be chosen for real strength in the other language.
+
+The practical cost matters too. The fusion model has about 389 million parameters against 110 million for BanglaBERT, must hold two encoders in memory, and runs two twelve layer encoders on every claim, so it needs roughly twice the computation of BanglaBERT without improving macro F1. For a deployed Bangla and English detector with today's encoders, BanglaBERT alone is the sensible choice. The fusion model remains useful as a research result: here it matches its stronger component and makes significantly fewer errors than a hard switch between the same encoders, and it gives a tested design for future pairs of encoders that are truly complementary.
+\section{Limitations}\label{sec:limitations}
+
+The scope of this study is defined by a few design choices, each of which is also a direction for future work.
+
+\begin{enumerate}[leftmargin=*]
+    \item \textbf{Translated Bangla.} The Bangla claims come from machine translation, so results on text written by native speakers may differ somewhat.
+    \item \textbf{Claim only setting.} The detectors read the claim without evidence, and the claims come from fact checking data rather than from chatbot output.
+    \item \textbf{One training run per model.} Each model was trained once with a fixed seed, so very small differences between models are best read together with the significance tests.
+\end{enumerate}
+\section{Chapter Summary}
+
+All nine detectors and the router land between 0.583 and 0.642 macro F1, well above the 0.375 floor but far from reliable detection, which is expected when a model sees only the claim. BanglaBERT is the best single model, and our fusion detector ties with it while clearly beating XLM-R and making significantly fewer errors than the hard router. The strongest and most consistent result is the language gap: it follows the pretraining language and the tokenizer of each model, from a loss of 0.136 for RoBERTa to a small advantage for Bangla in every model that contains BanglaBERT. The next chapter describes how the project was planned and what it cost.

@@ -1,0 +1,353 @@
+% =====================================================================
+% Appendices
+% NOTE: everything printed in red (\ph{...} or \demo{...}) is a placeholder or
+% a demo answer. Replace it with real information before submission.
+% =====================================================================
+\chapter*{Appendices}
+\markboth{Appendices}{}
+\addcontentsline{toc}{chapter}{Appendices}
+
+% demo text: printed in red until replaced with the real answer
+\newcommand{\demo}[1]{\textcolor{red}{#1}}
+
+% reset and change section numbering to use letters
+\setcounter{section}{0}
+\renewcommand{\thesection}{\Alph{section}}
+% number appendix tables and figures as A.1, B.2, ...
+\counterwithin{table}{section}
+\counterwithin{figure}{section}
+
+% =====================================================================
+\section{Source Code / GitHub Link}\label{app:code}
+
+The code, the results and the report sources are kept in the project repository:
+
+\begin{center}
+\githuburl
+\end{center}
+
+\textbf{Repository structure.}
+\begin{itemize}[leftmargin=*]
+    \item \texttt{polyfever\_detection/}: data loading, splitting, all detectors, the fusion model and the router.
+    \item \texttt{polyfever\_detection/results\_v2/preds/}: the saved test predictions of every model, with the test set fingerprint.
+    \item \texttt{polyfever\_detection/ONECLICK.sh}: one command that trains every missing model and rebuilds all results.
+    \item Root folder: the final result files, namely \texttt{overall\_metrics\_all\_models.csv}, the language and length ablation tables, \texttt{tokenizer\_statistics.csv}, the confusion matrix of every model, the comparison and ablation charts, and \texttt{CSE400\_Final\_Report.pdf}.
+    \item \texttt{report\_source/}: the \LaTeX{} sources of this report, including the references and the generated tables and figures.
+\end{itemize}
+
+\textbf{Reproducing the results.} The commands below are run from the \texttt{polyfever\_detection} folder. Training needs a graphics card. Every other step reads only the saved test predictions in \texttt{results\_v2/preds} and runs in minutes on an ordinary computer.
+
+\begin{enumerate}[leftmargin=*]
+    \item Train every missing model, rebuild all results and publish the report tables, in one command inside the Linux environment:
+\begin{verbatim}
+conda activate oneclick
+bash ONECLICK.sh
+\end{verbatim}
+    \item Rebuild the metrics, confusion matrices and both ablations from the saved predictions:
+\begin{verbatim}
+python rebuild_from_cache.py --results-dir results_v2
+\end{verbatim}
+    \item Run the significance tests and the oracle router search:
+\begin{verbatim}
+python analyze_results.py --results-dir results_v2
+\end{verbatim}
+    \item Produce the report tables, the figures and the tokenizer table:
+\begin{verbatim}
+python make_tables.py --results-dir results_v2
+python make_figures.py --results-dir results_v2
+python tokenizer_stats.py --results-dir results_v2
+\end{verbatim}
+    \item Compile this report twice so that the contents and cross references are complete:
+\begin{verbatim}
+pdflatex main.tex
+pdflatex main.tex
+\end{verbatim}
+\end{enumerate}
+
+% =====================================================================
+% Marks Distribution.png calls this "Appendix D"; the template and the
+% Course Learning Outcomes sheet call it "Appendix B". Confirm with the teacher.
+\section{Team Responsibilities}\label{app:team}
+
+\subsection{Team Members and Roles}
+
+\begin{table}[htbp]
+\centering
+\caption{Team members and their main roles}
+\label{tab:team_roles}
+\small
+\begin{tabular}{>{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}p{2.0cm} >{\raggedright\arraybackslash}p{8.0cm}}
+\toprule
+\textbf{Member} & \textbf{Roll} & \textbf{Main role} \\
+\midrule
+\studentA & \rollA & Data pipeline and baselines lead: dataset loading and cleaning, claim level split, prediction cache, classical models and BiLSTM \\
+\studentB & \rollB & Literature and transformer lead: literature review, the four transformer baselines, tokenizer study, requirement analysis \\
+\studentC & \rollC & Fusion model and analysis lead: fusion design and redesign, router, final training runs, significance tests, figures and integration of the report \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Task Division}
+
+Table~\ref{tab:task_division} shows who led (L) and who supported (S) each task.
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{7.0cm} >{\centering\arraybackslash}p{1.9cm} >{\centering\arraybackslash}p{1.9cm} >{\centering\arraybackslash}p{1.9cm}}
+\caption{Task division among the team members (L = led, S = supported)}
+\label{tab:task_division} \\
+\toprule
+\textbf{Task} & \textbf{Sium} & \textbf{Samia} & \textbf{Tabia} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Task} & \textbf{Sium} & \textbf{Samia} & \textbf{Tabia} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\multicolumn{4}{l}{\textit{Problem identification and planning}} \\
+Topic selection and problem statement & S & S & L \\
+Literature review and research gap & S & L & S \\
+Project timeline, Gantt chart and budget & L & S & S \\
+Stakeholder and requirement analysis & S & L & S \\
+\midrule
+\multicolumn{4}{l}{\textit{Data}} \\
+Pilot dataset and its evaluation & L & S & S \\
+Robust Poly-FEVER loader and cleaning & L & & S \\
+Claim level split, leakage check and fingerprint & L & & S \\
+Exploratory data analysis & S & L & \\
+\midrule
+\multicolumn{4}{l}{\textit{Models}} \\
+Hashed TF IDF, Logistic Regression and SVM & L & & \\
+BiLSTM & L & S & \\
+RoBERTa, DeBERTa (including the stability fix), XLM-R and BanglaBERT & S & L & S \\
+Fusion model, first version and gate collapse analysis & & S & L \\
+Fusion model, second version and Fusion-NoGate ablation & & S & L \\
+Language router and script detector & S & & L \\
+Final training runs on the graphics card & S & S & L \\
+\midrule
+\multicolumn{4}{l}{\textit{Analysis}} \\
+Prediction cache and result rebuilding scripts & L & & S \\
+Language and length ablations & S & S & L \\
+Tokenizer fragmentation study & & L & S \\
+McNemar tests, bootstrap intervals and oracle router & & S & L \\
+Tables and figures generation & S & S & L \\
+\midrule
+\multicolumn{4}{l}{\textit{Documentation and presentation}} \\
+Chapters 1 and 2 & S & L & S \\
+Chapters 3 and 4 & L & S & S \\
+Chapter 5 & S & S & L \\
+Chapters 6, 7 and 8 & L & L & S \\
+Appendices and final integration of the report & S & S & L \\
+Presentation slides and rehearsal & S & S & L \\
+\end{longtable}
+
+\subsection{Individual Contributions}
+
+\textbf{\studentA{} (\rollA).} \studentA{} built the data side of the system: the robust line reader that replaced the standard loader after it ran out of memory, the cleaning and label mapping, and the claim level splitter with its automatic leakage check and test set fingerprint. \studentA{} also implemented the prediction cache that let interrupted runs resume, trained the classical models and the BiLSTM, and led the planning, budget and design chapters of the report.
+
+\textbf{\studentB{} (\rollB).} \studentB{} led the literature review and the identification of the research gap, and set up the shared fine tuning loop for the four transformers. \studentB{} found and fixed the invalid loss values of DeBERTa by changing its learning rate, optimizer stability value and warm up, carried out the tokenizer study that explains the language gap, and wrote the introduction, background and standards chapters.
+
+\textbf{\studentC{} (\rollC).} \studentC{} designed the language gated fusion detector, diagnosed the collapse of its first gate and redesigned it with a content aware gate and a gated bottleneck, and built the Fusion-NoGate ablation and the language router. \studentC{} also ran the final training on the project graphics card, implemented the significance tests and the oracle analysis, generated the figures and tables, integrated the report and prepared the presentation.
+
+\subsection{Communication and Coordination}
+
+Table~\ref{tab:communication} lists the channels the team used to coordinate.
+
+\begin{table}[htbp]
+\centering
+\caption{Communication channels used by the team}
+\label{tab:communication}
+\small
+\begin{tabular}{>{\raggedright\arraybackslash}p{3.4cm} >{\raggedright\arraybackslash}p{6.4cm} >{\raggedright\arraybackslash}p{3.8cm}}
+\toprule
+\textbf{Channel} & \textbf{Purpose} & \textbf{Frequency} \\
+\midrule
+WhatsApp group & Daily coordination, quick questions, sharing training progress and errors & Daily \\
+Google Meet & Team meetings to plan tasks and review results & Weekly \\
+In person meetings with the supervisor & Guidance on methodology, review of results and report drafts & Every two weeks \\
+GitHub & Code sharing, version history, review of each other's changes & With every change \\
+Google Drive & Dataset, saved predictions, figures and report drafts & As needed \\
+Overleaf & Joint writing of the report & During writing phases \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Tasks were assigned at each team meeting and recorded in the meeting log below. Each member reported progress in the group chat, and problems that blocked one member, such as the DeBERTa instability or the gate collapse, were discussed at the next meeting and, where needed, with the supervisor. Code was merged only after another member had checked that it ran and reproduced the same test set fingerprint.
+
+\subsection{Meeting Log and Reflective Journal}
+
+Table~\ref{tab:meetings} records the main team and supervisor meetings.
+
+\begin{longtable}{c >{\raggedright\arraybackslash}p{1.9cm} >{\raggedright\arraybackslash}p{1.2cm} >{\raggedright\arraybackslash}p{4.8cm} >{\raggedright\arraybackslash}p{4.2cm}}
+\caption{Meeting log (T = team meeting, S = supervisor meeting)}
+\label{tab:meetings} \\
+\toprule
+\textbf{No.} & \textbf{Date} & \textbf{Type} & \textbf{Discussion} & \textbf{Decision and action} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{No.} & \textbf{Date} & \textbf{Type} & \textbf{Discussion} & \textbf{Decision and action} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+1 & 12 Feb 2026 & S & Possible topics on trustworthy AI for Bangla users & Topic set to hallucination detection in Bangla and English; all members start reading \\
+2 & 5 Mar 2026 & T & Division of literature among members & Each member reviews one group of papers and writes a summary \\
+3 & 14 May 2026 & S & Literature summary and research gap & Gap confirmed: no dedicated Bangla detector; HaluEval chosen as base paper \\
+4 & 4 Jun 2026 & T & Pilot dataset and first models & Sium builds pilot set; Samia and Tabia prepare baselines \\
+5 & 15 Jul 2026 & S & Pilot results almost perfect for every model & Pilot set too easy; move to a real public benchmark \\
+6 & 20 Jul 2026 & T & Choice of Poly-FEVER and loading problems & Use English and Bangla columns; Sium writes a robust loader \\
+7 & 21 Jul 2026 & S & Risk of translation leakage between languages & Adopt a claim level split with an automatic overlap check \\
+8 & 23 Jul 2026 & T & DeBERTa loss becomes invalid; transformers drift to the majority class & Samia tunes DeBERTa settings; stop on validation macro F1 instead of accuracy \\
+9 & 25 Jul 2026 & T & Power cuts interrupt long runs & Sium adds the prediction cache with test fingerprint \\
+10 & 28 Jul 2026 & S & First fusion results; gate close to an even mix & Tabia redesigns the gate: content aware input, gated bottleneck, larger learning rate \\
+11 & 10 Sep 2026 & T & Move to the Linux environment and final training plan & Check same split fingerprint, then train Fusion, Fusion-NoGate and XLM-R \\
+12 & 20 Sep 2026 & S & Final results and significance tests & Report fusion as a tie with BanglaBERT; oracle router only as an upper bound \\
+13 & 5 Nov 2026 & S & CSE 400 report format and marks distribution & Restructure into the template, add design and standards chapters \\
+14 & 15 Nov 2026 & T & Standards, design alternatives and environmental impact & Samia drafts the standards section; Tabia prepares the design diagrams; Sium prepares the budget and timeline \\
+15 & 1 Dec 2026 & S & Review of the report draft and slides & Final corrections to the report; slides and presentation rehearsal planned \\
+\end{longtable}
+
+\textbf{Reflection.} Splitting the pipeline into independent modules with a shared prediction cache let the three of us work in parallel without waiting for each other. Problems such as the DeBERTa instability and the collapse of the first gate were solved faster because they were raised at the next meeting instead of being handled alone. The main lesson was to agree on the data split and the evaluation rules early, since every later result depended on them.
+
+\subsection{Version Control Evidence}
+
+The history of the GitHub repository shows the work of each member over time. Table~\ref{tab:commits} summarises it and Figure~\ref{fig:github} shows the contributor graph.
+
+\begin{table}[htbp]
+\centering
+\caption{Summary of version control activity}
+\label{tab:commits}
+\small
+\begin{tabular}{l r >{\raggedright\arraybackslash}p{7.0cm}}
+\toprule
+\textbf{Member} & \textbf{Commits} & \textbf{Main areas of the repository} \\
+\midrule
+\studentA &  & Data loading, splitting, cache, classical models, BiLSTM \\
+\studentB &  & Transformer training, tokenizer statistics, report chapters \\
+\studentC &  & Fusion model, router, analysis, figures, report integration \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\fbox{\parbox[c][4cm][c]{0.8\linewidth}{\centering \mbox{}}}
+\caption{Contributor graph of the project repository}
+\label{fig:github}
+\end{figure}
+
+% =====================================================================
+\section{Ethics and Compliance Statements}\label{app:ethics}
+
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Data.} The project uses only the public Poly-FEVER benchmark and its public sources. No personal or private data was collected or processed, and the data was used only for research under the terms of its licences.
+    \item \textbf{Human participants.} No human participants took part in the experiments, and no personal data was collected from any person.
+    \item \textbf{Models and software.} All pretrained models and libraries are open source and are used under their published licences, with citations.
+    \item \textbf{Honest reporting.} All reported numbers come from the saved test predictions. Results chosen by looking at the test set are reported only as upper bounds, and negative findings, such as the fusion model not beating BanglaBERT, are reported openly.
+    \item \textbf{Intended use.} The detectors are research tools. They must not be used as the sole basis for deciding that a statement, especially about health, is true or false.
+    \item \textbf{Use of AI writing tools.} AI assistants were used only for language editing and \LaTeX{} formatting of this report. The design, code, experiments and all reported results are our own work.
+    \item \textbf{Originality.} This report is our own work; all sources are cited, and no part of it has been submitted elsewhere for a degree.
+\end{itemize}
+
+% =====================================================================
+\section{Evidences of CEP}\label{app:cep}
+
+Table~\ref{tab:cep_evidence} lists concrete evidence from the project for the Complex Engineering Problem attributes.
+
+\begin{longtable}{c >{\raggedright\arraybackslash}p{9.4cm} >{\raggedright\arraybackslash}p{3.6cm}}
+\caption{Evidence for the Complex Engineering Problem attributes}
+\label{tab:cep_evidence} \\
+\toprule
+\textbf{Ps} & \textbf{Evidence} & \textbf{Where} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Ps} & \textbf{Evidence} & \textbf{Where} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+P1 & Mathematical model of the gate, class weighted loss, exact McNemar test and paired bootstrap; four algorithms in pseudocode. & Sections~\ref{sec:prelim}, \ref{sec:algorithms} \\
+P2 & The SVM has the fourth highest accuracy (0.6580) and the highest precision (0.6274) but catches only 35.6 percent of hallucinations; the router has the highest hallucinated F1 but more false alarms. Choosing a metric is a real trade off. & Table~\ref{tab:results} \\
+P2 & The fusion model needs about 389 million parameters against 110 million for BanglaBERT for the same macro F1. & Section~\ref{sec:discussion} \\
+P3 & The first gate collapsed to an average weight on BanglaBERT of 0.491 for Bangla and 0.507 for English; after the redesign the weights are 0.563 and 0.584. & Sections~\ref{sec:design_alternatives}, \ref{sec:fusion_help} \\
+P3 & The tokenizer study shows that RoBERTa cuts Bangla into 13.09 pieces per word and truncates 92.7 percent of Bangla claims, which explains its 0.136 gap. & Table~\ref{tab:tokenizer} \\
+P3 & Fusion-NoGate had the higher validation score (0.6464 against 0.6429) but the lower test score (0.6370 against 0.6409), showing that small differences are unstable. & Table~\ref{tab:training} \\
+P4 & No earlier work trains dedicated Bangla and English detectors on real claims. & Section~\ref{sec:gap} \\
+P5 & The script based language rule agrees with the dataset language on 99.62 percent of test rows; all 149 disagreements are Bangla rows written mostly in Latin letters. & Section~\ref{sec:fusion_design} \\
+P6 & The needs of the stakeholder groups were derived from the literature, the pilot experiment and the supervisor meetings, and became the requirements. & Section~\ref{sec:stakeholders}, Appendix~\ref{app:team} \\
+P7 & Changing the gate required retraining both fusion models and re-running every significance test and table, which the cache and the scripts made possible. & Section~\ref{sec:modules} \\
+\end{longtable}
+
+% =====================================================================
+\section{Evidences of CEA}\label{app:cea}
+
+\textbf{A1, range of resources.} Poly-FEVER (155,163 examples), four pretrained encoders from the Hugging Face Hub, one RTX 5060 Ti graphics card, PyTorch, Transformers and scikit-learn, 99 cited works, three stakeholders, a supervisor and a co-supervisor.
+
+\textbf{A2, level of interaction.} Table~\ref{tab:interaction} lists the technical problems that had to be solved together, because each one affected other parts of the pipeline.
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}p{3.2cm}}
+\caption{Problems faced and how they were solved}
+\label{tab:interaction} \\
+\toprule
+\textbf{Problem} & \textbf{Symptom} & \textbf{Solution} & \textbf{Result} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Problem} & \textbf{Symptom} & \textbf{Solution} & \textbf{Result} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+Malformed rows in the raw file & Standard loader ran out of memory & Line by line reader that skips rows without 14 columns & 77,595 of 77,973 claims kept, deterministic \\
+TF IDF vocabulary too large & Out of memory on 116,370 claims & Hashing trick with about one million slots & Fixed memory use \\
+Translation leakage & A claim could appear in training in one language and in testing in the other & Claim level split with automatic overlap check & Zero shared claim identifiers \\
+DeBERTa instability & Loss became an invalid number within a few hundred steps & Smaller learning rate, larger optimizer stability value, longer warm up & Stable training, 0.6300 macro F1 \\
+Collapse to the majority class & Transformers selected on accuracy predicted mostly correct & Early stopping on validation macro F1 and class weighted loss & No collapsed model selected \\
+Gate collapse & Gate weights near 0.5 in both languages & Content aware gate, gated bottleneck, larger learning rate for new layers & Gate that the head must use \\
+Interrupted runs & Power cuts and closed terminals stopped training & Prediction cache with test set fingerprint & Only the running model was lost \\
+Two software environments & Windows and Linux with different library versions & Rebuilt the split in both and compared the fingerprint & All models directly comparable \\
+\end{longtable}
+
+\textbf{A3, innovation.} The language gated fusion detector with a content and language aware gate and a gated bottleneck (Section~\ref{sec:fusion_design}), and the link between tokenizer fragmentation and the hallucination detection gap (Table~\ref{tab:tokenizer}).
+
+\textbf{A4, consequences.} Health, safety, legal and environmental consequences and their mitigations are discussed in Sections~\ref{sec:impacts} and \ref{sec:constraints}.
+
+\textbf{A5, familiarity.} The project combines classical, recurrent, transformer and fusion methods with formal significance testing, well beyond the scope of regular course work.
+
+% =====================================================================
+\section{Stakeholder Interviews}\label{app:interviews}
+
+\subsection{Interviewee 1: NLP Researcher}
+
+\subsection{Interviewee 2: Fact Checker or Journalist}
+
+\subsection{Interviewee 3: Regular Chatbot User}
+
+\subsection{Summary of Interview Findings}
+
+% =====================================================================
+\section{Additional Figures}\label{app:figures}
+
+Figure~\ref{fig:cm_more} shows the confusion matrices of the six detectors not shown in Chapter~\ref{cha:ResultsAndEvaluationU}, and Figure~\ref{fig:bar} compares all detectors on the four metrics of the hallucinated class.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.42\linewidth]{generated/cm_Logistic_Regression.png}\hfill
+\includegraphics[width=0.42\linewidth]{generated/cm_SVM.png}\\[0.25cm]
+\includegraphics[width=0.42\linewidth]{generated/cm_BiLSTM.png}\hfill
+\includegraphics[width=0.42\linewidth]{generated/cm_DeBERTa.png}\\[0.25cm]
+\includegraphics[width=0.42\linewidth]{generated/cm_Fusion-NoGate.png}\hfill
+\includegraphics[width=0.42\linewidth]{generated/cm_Router.png}
+\caption{Confusion matrices on the test set for Logistic Regression, SVM, BiLSTM, DeBERTa, Fusion-NoGate and the router.}
+\label{fig:cm_more}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.95\linewidth]{generated/model_comparison_bar.png}
+\caption{Accuracy, precision, recall and F1 of the hallucinated class for every detector on the test set.}
+\label{fig:bar}
+\end{figure}
+

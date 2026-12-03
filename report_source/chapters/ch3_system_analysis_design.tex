@@ -1,0 +1,490 @@
+% =====================================================================
+% Chapter 3: System Analysis and Design
+% =====================================================================
+This chapter turns the problem and the research gap into a concrete system. It first identifies the stakeholders and the functional and non-functional requirements, then presents the high level architecture, the detailed design of the proposed fusion detector and of the surrounding pipeline, the design alternatives we considered with the reasons for our choices, and finally the core algorithms in pseudocode.
+
+\section{Requirement Analysis}\label{sec:requirements}
+
+The requirements of the system were collected from three sources: the research literature reviewed in Chapter~\ref{cha:LiteratureReviewU}, regular meetings with the supervisor and co-supervisor (Appendix~\ref{app:team}), and the lessons of an early pilot experiment. Each requirement below is given an identifier, so that later chapters can show where it is met.
+
+\subsection{Stakeholder Analysis}\label{sec:stakeholders}
+
+Table~\ref{tab:stakeholders} lists the people and groups who are affected by a Bangla and English hallucination detector, or who would use or build one, together with what each group needs from it.
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}p{3.5cm} >{\raggedright\arraybackslash}p{4.3cm} >{\raggedright\arraybackslash}p{2.6cm}}
+\caption{Stakeholders of the system and their needs}
+\label{tab:stakeholders} \\
+\toprule
+\textbf{Stakeholder} & \textbf{Role} & \textbf{Main needs} & \textbf{How involved} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Stakeholder} & \textbf{Role} & \textbf{Main needs} & \textbf{How involved} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+Bangla speaking chatbot users, such as students and office workers & End users who read chatbot answers & A warning when an answer may be false, equal quality in Bangla and English, works without special hardware & Literature, pilot experiment \\
+Fact checkers and journalists & Professional users who verify public claims & Help in deciding which claims to check first, clear statement of how reliable the tool is & Literature, pilot experiment \\
+NLP researchers and faculty & Domain experts and future users of the benchmark & Fair, leakage free evaluation, significance tests, reproducible code & Literature, supervisor meetings \\
+Developers of Bangla language technology & Builders who may reuse the detectors & Guidance on which encoder to use for Bangla, modest compute needs & Literature \\
+Supervisor and co-supervisor & Academic guides and evaluators & Correct methodology, honest reporting, coverage of CEP and OBE outcomes & Regular meetings (Appendix~\ref{app:team}) \\
+Project team & Designers and developers & Pipeline that runs on one 16 GB graphics card and survives interruptions & Internal meetings \\
+\end{longtable}
+
+\subsection{Requirement Gathering Process}
+
+\begin{enumerate}[leftmargin=*]
+    \item \textbf{Analysis of existing work.} The literature review showed that existing detectors are English only, often need evidence or access to the generating model, and that tokenizers treat Bangla unequally. This produced the requirements of bilingual support, a claim only input and a per language evaluation.
+    \item \textbf{Supervisor meetings.} Weekly or fortnightly meetings with the supervisor and co-supervisor refined the requirements, for example the need for a claim level split, for macro F1 instead of accuracy, and for significance tests.
+    \item \textbf{Pilot experiment.} An early version of the project used a small hand written dataset on which every model scored almost perfectly because the false answers followed one easy pattern. This showed the need for a large public benchmark with real labels.
+\end{enumerate}
+
+\subsection{Functional Requirements}
+
+Table~\ref{tab:fr} lists what the system must do.
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{1.2cm} >{\raggedright\arraybackslash}p{7.2cm} >{\raggedright\arraybackslash}p{2.8cm} >{\raggedright\arraybackslash}p{2.4cm}}
+\caption{Functional requirements}
+\label{tab:fr} \\
+\toprule
+\textbf{ID} & \textbf{Requirement} & \textbf{Source} & \textbf{Addressed in} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{ID} & \textbf{Requirement} & \textbf{Source} & \textbf{Addressed in} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+FR1 & Read the raw Poly-FEVER file robustly, keep the English and Bangla claims and clean the text lightly. & Pilot, literature & Section~\ref{sec:dataset} \\
+FR2 & Map every claim to a binary label, correct or hallucinated, with hallucinated as the positive class. & Literature (HaluEval) & Section~\ref{sec:dataset} \\
+FR3 & Split the data at the claim level so that both language versions of a claim stay on the same side, and check automatically that no claim is shared. & Supervisor, literature & Section~\ref{sec:preprocessing} \\
+FR4 & Accept a single claim in Bangla or English and output a label, correct or hallucinated. & Users, literature & Section~\ref{sec:fusion_design} \\
+FR5 & Detect the language of a claim from its script, without needing a language tag. & Users & Section~\ref{sec:fusion_design} \\
+FR6 & Train detectors from four families, classical, recurrent, transformer and fusion, on the same input. & Research questions & Section~\ref{sec:model_dev} \\
+FR7 & Combine a Bangla encoder and a multilingual encoder with a learned language aware gate. & RQ3, literature & Section~\ref{sec:fusion_design} \\
+FR8 & Save the test predictions of every model as soon as it finishes, with a fingerprint of the test set, and skip finished models when a run restarts. & Team (power cuts) & Section~\ref{sec:modules} \\
+FR9 & Compute accuracy, precision, recall, F1 and macro F1, per language and per claim length. & Researchers & Chapter~\ref{cha:ResultsAndEvaluationU} \\
+FR10 & Run McNemar tests and paired bootstrap intervals for a fixed list of comparisons. & Researchers, supervisor & Section~\ref{sec:significance} \\
+FR11 & Generate every report table and figure automatically from the saved predictions. & Team, reproducibility & Section~\ref{sec:modules} \\
+\end{longtable}
+
+\subsection{Non-functional Requirements}
+
+Table~\ref{tab:nfr} lists the quality attributes the system must have.
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{1.2cm} >{\raggedright\arraybackslash}p{2.9cm} >{\raggedright\arraybackslash}p{5.9cm} >{\raggedright\arraybackslash}p{3.6cm}}
+\caption{Non-functional requirements}
+\label{tab:nfr} \\
+\toprule
+\textbf{ID} & \textbf{Attribute} & \textbf{Requirement} & \textbf{How it is verified} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{ID} & \textbf{Attribute} & \textbf{Requirement} & \textbf{How it is verified} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+NFR1 & Validity & No test claim may appear in training or validation in any language. & Automatic overlap check after every split \\
+NFR2 & Fairness & Both languages are evaluated on the same claims, and no model is shielded from Bangla during training. & Per language ablation, Table~\ref{tab:abl_lang} \\
+NFR3 & Reliability of results & Every comparison bearing on a research question is backed by two significance tests. & Table~\ref{tab:sig} \\
+NFR4 & Resource limits & Every model must train on one 16 GB consumer graphics card. & Training logs, Chapter~\ref{cha:cost_time} \\
+NFR5 & Efficiency & The full benchmark should need about one day of graphics card time or less. & About 15 hours logged \\
+NFR6 & Robustness & An interrupted run must lose at most the model being trained. & Prediction cache with fingerprint \\
+NFR7 & Reproducibility & A fixed seed of 42 must give the same split in every run and environment, and all results must be rebuildable from saved predictions. & Identical test fingerprint in two environments \\
+NFR8 & Usability & A trained detector must run offline on a single claim without a language tag. & Script based language detection \\
+NFR9 & Honesty & Results chosen by looking at the test set must be reported only as upper bounds. & Oracle router, Section~\ref{sec:fusion_help} \\
+\end{longtable}
+
+\subsection{Evidence}
+
+The literature that supports the stakeholder needs is reviewed in Chapter~\ref{cha:LiteratureReviewU}. The meeting records with the supervisor, in which the requirements were refined, are summarised in Appendix~\ref{app:team}.
+
+\section{System Overview / Architecture}\label{sec:architecture}
+
+The system has two faces. As a \emph{research pipeline}, it turns the raw Poly-FEVER file into trained detectors, saved predictions and the tables and figures of this report. As a \emph{detector}, any of the trained models, and in particular the proposed fusion detector, takes one claim and returns a label. This section describes both.
+
+\subsection{High-Level Architecture}
+
+Figure~\ref{fig:highlevel} shows the five layers of the system. Each layer reads only what the layer before it wrote, which keeps the parts independent and lets any layer be rerun on its own. Vertical arrows show the flow from one layer to the next, and horizontal arrows show the flow from a layer into its components and between components inside the same layer. In the model layer the fusion model depends on the four transformer encoders, while the classical models and the BiLSTM are trained independently.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  layer/.style={draw, rounded corners=3pt, align=left, text width=3.4cm, minimum height=1.2cm, fill=gray!10},
+  comp/.style={draw, rounded corners=2pt, align=center, text width=2.4cm, minimum height=0.9cm, fill=white},
+  flow/.style={-{Stealth[length=2mm]}, thick},
+]
+\node[layer] (l1) {\textbf{1. Data layer}};
+\node[comp, right=0.6cm of l1] (a1) {Robust loader};
+\node[comp, right=0.5cm of a1] (a2) {Text cleaner and label mapper};
+\node[comp, right=0.5cm of a2] (a3) {Claim level splitter};
+
+\node[layer, below=0.6cm of l1] (l2) {\textbf{2. Model layer}};
+\node[comp, right=0.6cm of l2] (b1) {Classical and BiLSTM};
+\node[comp, right=0.5cm of b1] (b2) {Four transformers};
+\node[comp, right=0.5cm of b2] (b3) {Fusion and Fusion-NoGate};
+
+\node[layer, below=0.6cm of l2] (l3) {\textbf{3. Prediction cache}};
+\node[comp, right=0.6cm of l3, text width=8.5cm] (c1) {Saved test predictions with test set fingerprint, router built from cache};
+
+\node[layer, below=0.6cm of l3] (l4) {\textbf{4. Analysis layer}};
+\node[comp, right=0.6cm of l4] (d1) {Metrics and ablations};
+\node[comp, right=0.5cm of d1] (d2) {Significance tests};
+\node[comp, right=0.5cm of d2] (d3) {Tokenizer study};
+
+\node[layer, below=0.6cm of l4] (l5) {\textbf{5. Report layer}};
+\node[comp, right=0.6cm of l5, text width=8.5cm] (e1) {Generated LaTeX tables and figures};
+
+\draw[flow] (l1) -- (l2);
+\draw[flow] (l2) -- (l3);
+\draw[flow] (l3) -- (l4);
+\draw[flow] (l4) -- (l5);
+% layer to its components
+\foreach \l/\c in {l1/a1, l2/b1, l3/c1, l4/d1, l5/e1} \draw[flow] (\l) -- (\c);
+% data moves left to right inside a layer
+\draw[flow] (a1) -- (a2);
+\draw[flow] (a2) -- (a3);
+\draw[flow] (b2) -- (b3);
+\draw[flow] (d1) -- (d2);
+\draw[flow] (d2) -- (d3);
+\end{tikzpicture}
+\caption{High level architecture of the system. Each layer reads only the output of the layer above it.}
+\label{fig:highlevel}
+\end{figure}
+
+\begin{enumerate}[leftmargin=*]
+    \item The \textbf{data layer} reads the raw file, cleans the English and Bangla claims, maps labels and builds the claim level training, validation and test splits.
+    \item The \textbf{model layer} trains the nine detectors one at a time on the same input.
+    \item The \textbf{prediction cache} stores each model's test predictions with a fingerprint of the test set, so that finished models are never retrained. The zero training language router is built here from the cached predictions of BanglaBERT and XLM-R.
+    \item The \textbf{analysis layer} computes all metrics, the language and length ablations, the significance tests and the tokenizer statistics from the cache alone.
+    \item The \textbf{report layer} writes the tables and figures used in this report.
+\end{enumerate}
+
+\subsection{Detailed Design Diagrams}\label{sec:fusion_design}
+
+This subsection describes the system at a finer level: the proposed fusion detector, a data flow diagram of the pipeline, a use case diagram, and a flowchart of training.
+
+\subsubsection*{Design of the proposed fusion detector}
+
+Besides comparing existing detectors, we designed our own detector for the bilingual setting. The idea starts from a simple observation. A Bangla specialist such as BanglaBERT reads Bangla with a vocabulary built for it, while a multilingual encoder such as XLM-R has read both languages during pretraining and may add knowledge that a Bangla only model lacks. Instead of forcing one encoder to serve both languages, our model reads every claim with both encoders and lets a small learned gate decide, claim by claim, how much to trust each one. We call it the fusion detector, or Fusion in the tables.
+
+We chose XLM-R as the second encoder because it is pretrained on both Bangla and English, so it can read every claim in full. The pairing was fixed when the model was designed, before XLM-R was ever evaluated on its own, so it was not picked by looking at test scores.
+Figure~\ref{fig:fusion} shows the whole model. A claim enters at the top. It is read in parallel by BanglaBERT, by XLM-R and by a simple script detector that decides whether the claim is written in Bangla. The two encoder outputs are reduced to vectors of the same size, a gate mixes them, and a small classifier head makes the final decision. Every part is trained together on the detection task.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=0.95cm, text width=3.3cm, fill=white},
+  wide/.style={box, text width=6.6cm},
+  flow/.style={-{Stealth[length=2mm]}, thick},
+  side/.style={-{Stealth[length=2mm]}, thick, dashed},
+]
+\node[box] (claim) {Claim text};
+\node[box, below=0.8cm of claim] (lang) {Script detector\\Bangla or not};
+\node[box, left=0.6cm of lang] (bb) {BanglaBERT\\Bangla specialist};
+\node[box, right=0.6cm of lang] (xr) {XLM-R\\multilingual};
+\node[box, below=0.7cm of bb] (zb) {Mean pool, project\\$z_b \in \mathbb{R}^{256}$};
+\node[box, below=0.7cm of lang] (le) {Language embedding\\$e \in \mathbb{R}^{32}$};
+\node[box, below=0.7cm of xr] (zm) {Mean pool, project\\$z_m \in \mathbb{R}^{256}$};
+\node[wide, below=0.8cm of le] (gate) {Gate\quad $g = \sigma\!\left(W_g\,[z_b; z_m; e] + v_g\right)$};
+\node[wide, below=0.6cm of gate] (mix) {Mix\quad $f = g \odot z_b + (1 - g) \odot z_m$};
+\node[wide, below=0.6cm of mix] (head) {Classifier head on $[f; e]$\\two layers with GELU and dropout};
+\node[box, below=0.6cm of head] (out) {Hallucinated or correct};
+
+\draw[flow] (claim.south) -- (lang.north);
+\draw[flow] (claim.south) -- ++(0,-0.4) -| (bb.north);
+\draw[flow] (claim.south) -- ++(0,-0.4) -| (xr.north);
+\draw[flow] (bb) -- (zb);
+\draw[flow] (lang) -- (le);
+\draw[flow] (xr) -- (zm);
+\draw[flow] (zb.south) |- (gate.west);
+\draw[flow] (le) -- (gate);
+\draw[flow] (zm.south) |- (gate.east);
+\draw[flow] (gate) -- (mix);
+\draw[flow] (zb.west) -- ++(-0.35,0) |- (mix.west);
+\draw[flow] (zm.east) -- ++(0.35,0) |- (mix.east);
+\draw[flow] (mix) -- (head);
+\draw[flow] (head) -- (out);
+\end{tikzpicture}
+\caption{The proposed fusion detector. Both encoders are fine tuned. The classifier head reads the mixed vector $f$ together with the language embedding $e$, so the gate is the only path from the encoders to the decision. In the Fusion-NoGate ablation, $z_b$ and $z_m$ are also passed straight to the classifier head.}
+\label{fig:fusion}
+\end{figure}
+
+\paragraph{Script based language detection.}
+The model decides the language of a claim by itself instead of reading the language column of the dataset. It counts the letters of the claim and checks how many of them fall in the Bengali block of Unicode. If more than half of the letters are Bengali, the claim is treated as Bangla, otherwise as English. This keeps the model self contained, so it could be used on new text that carries no language tag.
+
+On the test set this rule agrees with the dataset language on 99.62 percent of rows. All 149 disagreements are Bangla rows that the rule calls English, and they are claims in which the translation left most of the letters in Latin script, for example a claim about the football club FC Bihor Oradea in which only a few linking words are in Bangla. For such a claim, the English reading is arguably the better description.
+\paragraph{Two encoders.}
+The first encoder is BanglaBERT~\cite{banglabert}, a twelve layer ELECTRA style model with a Bangla vocabulary of 32,000 pieces and about 110 million parameters. The second is XLM-R base~\cite{xlmr}, a twelve layer model with a shared vocabulary of 250,002 pieces for one hundred languages and about 278 million parameters. Each encoder receives the claim cut to at most 128 tokens and produces one vector of 768 numbers for every token. We average these token vectors, ignoring padding, to get one vector per encoder. We call the averages $h_b$ and $h_m$. A learned linear projection then maps each of them to 256 numbers:
+\begin{equation}
+z_b = P_b\,h_b + c_b, \qquad z_m = P_m\,h_m + c_m.
+\end{equation}
+Projecting both encoders to the same size is what allows the gate to mix them number by number.
+\paragraph{The language aware gate.}
+The script detector gives a language identifier, which is turned into a learned language embedding $e$ of 32 numbers. The gate then reads the two claim vectors together with the language embedding and outputs 256 weights between zero and one:
+\begin{equation}
+g = \sigma\!\left(W_g\,[z_b; z_m; e] + v_g\right), \qquad f = g \odot z_b + (1 - g) \odot z_m.
+\end{equation}
+This is the sigmoid gate described in Section~\ref{sec:prelim}, the same form as the gated multimodal unit~\cite{arevalo2017}. A weight close to one in some position means that position of the mixed vector $f$ comes mostly from BanglaBERT, and a weight close to zero means it comes mostly from XLM-R. Because the gate sees the content of the claim and not only its language, it can give different weights to different claims in the same language.
+\paragraph{Gated bottleneck and classifier head.}
+The classifier head receives only the mixed vector $f$ joined with the language embedding $e$. It has a dropout layer~\cite{dropout}, a linear layer to 256 numbers, a GELU activation~\cite{gelu}, a second dropout layer and a final linear layer that gives two scores, one for hallucinated and one for correct. We call this design a gated bottleneck. Because the raw encoder vectors never reach the head directly, the gate is the only path from the encoders to the decision, so the model is forced to use it.
+
+The new layers, meaning the two projections, the language embedding, the gate and the head, add about 0.6 million parameters. Almost all of the roughly 389 million parameters of the full model belong to the two encoders.
+\subsubsection*{Data flow diagram}
+
+Figure~\ref{fig:dfd} is a level one data flow diagram of the pipeline. Rounded boxes are processes, plain boxes with a double left edge are data stores, and the shaded boxes are external entities.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  font=\footnotesize,
+  ext/.style={draw, fill=gray!20, align=center, text width=2.2cm, minimum height=0.9cm},
+  proc/.style={draw, rounded corners=8pt, align=center, text width=2.3cm, minimum height=1.0cm, fill=white},
+  store/.style={draw, align=center, text width=2.3cm, minimum height=0.7cm, double, fill=white},
+  flow/.style={-{Stealth[length=2mm]}, thick},
+]
+\node[ext] (src) {Poly-FEVER file};
+\node[proc, right=0.9cm of src] (p1) {P1 Load, clean and map labels};
+\node[proc, right=0.9cm of p1] (p2) {P2 Claim level split};
+\node[store, below=0.9cm of p1] (d1) {D1 Cleaned dataset};
+\node[store, below=0.9cm of p2] (d2) {D2 Train, validation and test splits};
+\node[proc, below=0.9cm of d2] (p3) {P3 Train detectors};
+\node[store, left=0.9cm of p3] (d3) {D3 Best model weights};
+\node[proc, below=0.9cm of p3] (p4) {P4 Predict test set and cache};
+\node[store, left=0.9cm of p4] (d4) {D4 Prediction cache with fingerprint};
+\node[proc, left=0.9cm of d4] (p5) {P5 Analyse and test significance};
+\node[proc, above=0.9cm of p5] (p6) {P6 Generate tables and figures};
+\node[ext, above=0.9cm of p6] (res) {Researcher and report};
+
+\draw[flow] (src) -- node[above]{raw rows} (p1);
+\draw[flow] (p1) -- node[above]{claims} (p2);
+\draw[flow] (p1) -- (d1);
+\draw[flow] (p2) -- (d2);
+\draw[flow] (d2) -- (p3);
+\draw[{Stealth[length=2mm]}-{Stealth[length=2mm]}, thick] (p3) -- node[above]{weights} (d3);
+\draw[flow] (p3) -- (p4);
+\draw[flow] (p4) -- (d4);
+\draw[flow] (d4) -- (p5);
+\draw[flow] (p5) -- (p6);
+\draw[flow] (p6) -- (res);
+\end{tikzpicture}
+\caption{Level one data flow diagram of the research pipeline.}
+\label{fig:dfd}
+\end{figure}
+
+\subsubsection*{Use case diagram}
+
+Figure~\ref{fig:usecase} shows how the two main kinds of users interact with the system. An end user only submits a claim and reads the verdict. A researcher or developer runs the pipeline, trains and evaluates detectors and produces the report.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  font=\footnotesize,
+  actor/.style={draw, fill=gray!20, align=center, text width=2.0cm, minimum height=1.0cm},
+  uc/.style={draw, ellipse, align=center, text width=2.8cm, minimum height=0.8cm, inner sep=1pt, fill=white},
+  link/.style={thick},
+]
+\node[uc] (u1) {Submit a claim};
+\node[uc, below=0.25cm of u1] (u2) {Detect language};
+\node[uc, below=0.25cm of u2] (u3) {Get correct or hallucinated label};
+\node[uc, below=0.6cm of u3] (u4) {Train detectors};
+\node[uc, below=0.25cm of u4] (u5) {Resume an interrupted run};
+\node[uc, below=0.25cm of u5] (u6) {Evaluate and test significance};
+\node[uc, below=0.25cm of u6] (u7) {Generate tables and figures};
+\node[draw, dashed, rounded corners, inner sep=8pt, fit=(u1)(u7), label=above:{\textbf{Hallucination detection system}}] (sys) {};
+\node[actor, left=1.6cm of u2] (user) {End user};
+\node[actor, right=1.6cm of u5] (dev) {Researcher or developer};
+\draw[link] (user) -- (u1);
+\draw[link] (user) -- (u3);
+\draw[link] (dev) -- (u4);
+\draw[link] (dev) -- (u5);
+\draw[link] (dev) -- (u6);
+\draw[link] (dev) -- (u7);
+\draw[link, dashed] (u1) -- (u2);
+\draw[link, dashed] (u2) -- (u3);
+\end{tikzpicture}
+\caption{Use case diagram of the hallucination detection system.}
+\label{fig:usecase}
+\end{figure}
+
+\subsubsection*{Training flowchart}
+
+Figure~\ref{fig:trainflow} shows how every neural detector is trained and how its result enters the prediction cache. The same loop is used for the BiLSTM, the four transformers and both fusion models.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  font=\footnotesize,
+  term/.style={draw, rounded corners=10pt, align=center, text width=2.6cm, minimum height=0.8cm, fill=gray!15},
+  stp/.style={draw, align=center, text width=3.2cm, minimum height=0.8cm, fill=white},
+  dec/.style={draw, diamond, aspect=2.2, align=center, text width=2.3cm, inner sep=1pt, fill=white},
+  flow/.style={-{Stealth[length=2mm]}, thick},
+]
+\node[term] (s) {Start};
+\node[dec, below=0.5cm of s] (cached) {Cached predictions match test fingerprint?};
+\node[stp, below=0.6cm of cached] (init) {Load splits, build model, set class weights};
+\node[stp, below=0.5cm of init] (ep) {Train one epoch};
+\node[stp, below=0.5cm of ep] (val) {Compute validation macro F1};
+\node[dec, below=0.5cm of val] (imp) {Improved?};
+\node[stp, right=0.8cm of imp] (save) {Keep copy of weights, reset patience};
+\node[stp, left=0.8cm of imp] (pat) {Increase patience by one};
+\node[dec, below=0.7cm of imp] (stop) {Patience is 3 or epoch is 12?};
+\node[stp, below=0.7cm of stop] (rest) {Restore best weights, predict test set};
+\node[stp, below=0.5cm of rest] (cache) {Save predictions with fingerprint};
+\node[term, below=0.5cm of cache] (e) {End};
+
+\draw[flow] (s) -- (cached);
+\draw[flow] (cached) -- node[right]{no} (init);
+\draw[flow] (cached.east) -- node[above]{yes, skip} ++(4.6,0) |- (e.east);
+\draw[flow] (init) -- (ep);
+\draw[flow] (ep) -- (val);
+\draw[flow] (val) -- (imp);
+\draw[flow] (imp) -- node[above]{yes} (save);
+\draw[flow] (imp) -- node[above]{no} (pat);
+\draw[flow] (save) |- (stop);
+\draw[flow] (pat) |- (stop);
+\draw[flow] (stop.west) -- node[above]{no} ++(-4.6,0) |- (ep.west);
+\draw[flow] (stop) -- node[right]{yes} (rest);
+\draw[flow] (rest) -- (cache);
+\draw[flow] (cache) -- (e);
+\end{tikzpicture}
+\caption{Flowchart of training with early stopping on validation macro F1 and the resumable prediction cache.}
+\label{fig:trainflow}
+\end{figure}
+
+\subsection{Design Alternatives and Rationale}\label{sec:design_alternatives}
+
+At each major step of the design we considered more than one option. Each alternative was judged on detection quality, fairness across the two languages, validity of the evaluation, compute and memory cost on one 16 GB graphics card, ease of implementation, and support from the literature. Table~\ref{tab:alternatives} summarises the decisions, and the paragraphs after it explain the three most important ones.
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{2.4cm} >{\raggedright\arraybackslash}p{3.8cm} >{\raggedright\arraybackslash}p{2.5cm} >{\raggedright\arraybackslash}p{4.8cm}}
+\caption{Design alternatives considered and the reasons for the final choice}
+\label{tab:alternatives} \\
+\toprule
+\textbf{Decision} & \textbf{Alternatives considered} & \textbf{Chosen} & \textbf{Rationale} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Decision} & \textbf{Alternatives considered} & \textbf{Chosen} & \textbf{Rationale} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+Detection approach & Evidence retrieval and verification~\cite{fever,guo2022}; sampling the generator~\cite{selfcheck,farquhar2024}; probing hidden states~\cite{azaria2023}; claim only classifier & Claim only classifier & Works on finished text from any chatbot, needs no retrieval index or access to the generator, runs offline on one graphics card. Closed book fact checking is known to be feasible~\cite{lee2020}. \\
+Dataset & Hand written pilot set; BenHalluEval~\cite{benhallueval}; Poly-FEVER~\cite{polyfever} & Poly-FEVER, English and Bangla & Real expert checked labels, large size, and the same claims in both languages, which lets the language effect be measured with content held fixed. The pilot set was trivially easy. \\
+Splitting & Random row split; claim level split & Claim level split & A row split lets a model see a claim in one language and meet its translation at test time, a form of leakage~\cite{kaufman2012}. \\
+Text features for classical models & TF IDF with a stored vocabulary; hashed TF IDF~\cite{hashing} & Hashed TF IDF & The vocabulary of words and word pairs ran out of memory on 116,370 claims; hashing keeps memory fixed. \\
+Model selection signal & Validation accuracy; validation loss; validation macro F1 & Validation macro F1 & With 60 percent correct claims, accuracy rewards collapse to the majority class~\cite{he2009}; this was observed in early runs. \\
+Class imbalance & Oversampling; plain loss; class weighted loss & Class weighted loss & Keeps all data, no duplicated claims, standard and cheap~\cite{he2009}. \\
+Combining two encoders & Adapters, AdapterFusion~\cite{adapterfusion}, MAD-X~\cite{madx}; concatenation; hard routing; gated fusion~\cite{arevalo2017} & Gated fusion with a bottleneck, plus routing and concatenation as baselines & Adapters live inside one backbone and cannot join BanglaBERT and XLM-R. A gate can mix two different encoders number by number and is cheap. Concatenation (Fusion-NoGate) and routing are kept as controls. \\
+Gate input & Language only (first version); claim content and language (second version) & Content and language & A language only gate can output only two weight vectors and collapsed to an even mix. \\
+Bypass of the gate & Head reads encoders directly; head reads only the gated vector & Gated bottleneck & Forces the model to use the gate; tested by the Fusion-NoGate ablation. \\
+Partner encoder & DeBERTa (English); XLM-R (multilingual) & XLM-R & Reads both languages fully, so every claim is covered; fixed before XLM-R was evaluated, to avoid choosing on test scores. \\
+Evaluation of differences & Ranking by score; McNemar test; paired bootstrap & McNemar and paired bootstrap & They answer different questions, errors and macro F1, and are standard in NLP~\cite{dror2018,koehn2004}. \\
+\end{longtable}
+
+\textbf{Why the gate was redesigned.}
+The model above is the second version. In the first version the gate saw only the language embedding, and the classifier head also received $z_b$ and $z_m$ directly. Both choices turned out to be mistakes. With only two possible languages, the gate could output just two different weight vectors for the whole dataset. Because the head could read both encoders directly, it had no reason to rely on the gate at all. The new layers were also trained at the same small learning rate as the encoders, so they hardly moved. When we measured the first version, its gate had collapsed to an almost even mix, with an average weight on BanglaBERT of 0.491 for Bangla claims and 0.507 for English claims. The second version fixes all three problems: the gate now reads the claim content, the bottleneck removes the bypass, and the new layers have their own larger learning rate. All results in this report use the second version.
+\textbf{The ablation, Fusion-NoGate.}
+To measure whether forcing information through the gate matters, we also train an ablation called Fusion-NoGate. It is the same network with the same gate, except that the classifier head receives $[z_b; z_m; f; e]$, so it can read both encoders directly and bypass the gate. The name therefore means that the gate is not required, not that it is removed. Comparing Fusion with Fusion-NoGate isolates the effect of the gated bottleneck. We also considered adapter based fusion~\cite{adapterfusion,madx}, but adapters are tied to one backbone model, so they cannot join two different pretrained encoders.
+\textbf{The zero training counterpart, the language router.}
+The simplest way to combine two encoders is not to fuse them at all but to choose one per claim. Our language router does exactly this with the separately trained BanglaBERT and XLM-R detectors. It uses the same script rule as the fusion model, sends every Bangla claim to BanglaBERT and every other claim to XLM-R, and returns that detector's answer. The router needs no training, and its pairing is taken directly from the fusion design, so it was not chosen by looking at test scores. It answers one clear question: does a learned gate do better than a hard switch between the same two encoders?
+\section{Algorithmic Flow / Pseudocode / Mathematical Model}\label{sec:algorithms}
+
+This section gives the mathematical model of the detectors and the pseudocode of the four core procedures.
+
+\textbf{Mathematical model.} Let a claim $x$ have label $y \in \{0, 1\}$, where 0 means hallucinated and 1 means correct. Every detector computes two scores $s(x) \in \mathbb{R}^2$ and predicts $\hat{y} = \arg\max_c s_c(x)$. For the fusion detector, with mean pooled encoder outputs $h_b$ and $h_m$ and language embedding $e$,
+\begin{align}
+z_b &= P_b h_b + c_b, \qquad z_m = P_m h_m + c_m, \\
+g &= \sigma\!\left(W_g [z_b; z_m; e] + v_g\right), \qquad f = g \odot z_b + (1-g) \odot z_m, \\
+s(x) &= W_2\, \mathrm{GELU}\!\left(W_1 [f; e] + u_1\right) + u_2 .
+\end{align}
+All neural detectors minimise the class weighted cross entropy over the $N$ fitting examples,
+\begin{equation}
+\mathcal{L} = -\frac{1}{N} \sum_{i=1}^{N} w_{y_i} \log \frac{\exp s_{y_i}(x_i)}{\sum_{c} \exp s_c(x_i)}, \qquad w_c = \frac{N}{2 N_c}.
+\end{equation}
+
+\begin{algorithm}[htbp]
+\caption{Claim level split with stratification and leakage check}
+\label{alg:split}
+\begin{algorithmic}[1]
+\Require Table $D$ of rows (id, language, text, label), test share $t=0.25$, seed $42$
+\State $C \gets$ unique claim ids of $D$ with their labels
+\State $(C_{\text{train}}, C_{\text{test}}) \gets$ stratified split of $C$ by label with share $t$ and the seed
+\State $D_{\text{train}} \gets$ rows of $D$ whose id is in $C_{\text{train}}$ \Comment{both languages move together}
+\State $D_{\text{test}} \gets$ rows of $D$ whose id is in $C_{\text{test}}$
+\If{ids$(D_{\text{train}}) \cap$ ids$(D_{\text{test}}) \neq \emptyset$}
+    \State \textbf{stop} with a leakage error
+\EndIf
+\State Repeat lines 1 to 7 on $D_{\text{train}}$ with share $0.15$ to obtain fitting and validation sets
+\State \Return $D_{\text{fit}}, D_{\text{val}}, D_{\text{test}}$ and fingerprint$(D_{\text{test}})$ = (row count, short hash of ids in order)
+\end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[htbp]
+\caption{Forward pass of the fusion detector}
+\label{alg:fusion}
+\begin{algorithmic}[1]
+\Require Claim text $x$
+\State $\ell \gets$ Bangla \textbf{if} more than half of the letters of $x$ are in the Bengali Unicode block \textbf{else} English
+\State $e \gets$ LanguageEmbedding$(\ell)$ \Comment{32 numbers}
+\State $h_b \gets$ MeanPool(BanglaBERT$(x)$), \quad $h_m \gets$ MeanPool(XLM-R$(x)$) \Comment{at most 128 tokens each}
+\State $z_b \gets P_b h_b + c_b$, \quad $z_m \gets P_m h_m + c_m$ \Comment{256 numbers each}
+\State $g \gets \sigma(W_g [z_b; z_m; e] + v_g)$
+\State $f \gets g \odot z_b + (1-g) \odot z_m$
+\State $s \gets$ Head$([f; e])$ \Comment{dropout, linear, GELU, dropout, linear}
+\State \Return hallucinated \textbf{if} $s_0 > s_1$ \textbf{else} correct
+\end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[htbp]
+\caption{Training with early stopping and the resumable prediction cache}
+\label{alg:train}
+\begin{algorithmic}[1]
+\Require Model $M$, splits $D_{\text{fit}}, D_{\text{val}}, D_{\text{test}}$, patience $p=3$, maximum epochs $E=12$
+\If{cache holds predictions of $M$ whose fingerprint equals fingerprint$(D_{\text{test}})$}
+    \State \Return cached predictions \Comment{model is not retrained}
+\EndIf
+\State set class weights $w_c = N / (2 N_c)$; best $\gets -\infty$; wait $\gets 0$
+\For{epoch $= 1$ \textbf{to} $E$}
+    \State train $M$ for one epoch on $D_{\text{fit}}$ with AdamW, warm up and linear decay, clipping at 1.0, bfloat16
+    \State $m \gets$ macro F1 of $M$ on $D_{\text{val}}$
+    \If{$m >$ best}
+        \State best $\gets m$; keep a copy of the weights; wait $\gets 0$
+    \Else
+        \State wait $\gets$ wait $+ 1$
+        \If{wait $= p$} \textbf{break} \EndIf
+    \EndIf
+\EndFor
+\State restore the best weights; $\hat{Y} \gets M(D_{\text{test}})$
+\State save $\hat{Y}$ with fingerprint$(D_{\text{test}})$ to the cache
+\State \Return $\hat{Y}$
+\end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[htbp]
+\caption{Zero training language router and paired significance tests}
+\label{alg:router}
+\begin{algorithmic}[1]
+\Require Cached predictions $\hat{Y}^{BB}$ of BanglaBERT and $\hat{Y}^{XR}$ of XLM-R, labels $Y$
+\For{each test claim $i$}
+    \State $\hat{y}^{R}_i \gets \hat{y}^{BB}_i$ \textbf{if} script$(x_i)$ is Bangla \textbf{else} $\hat{y}^{XR}_i$
+\EndFor
+\For{each fixed comparison of models $A$ and $B$}
+    \State $b \gets$ number of $i$ with $A$ right and $B$ wrong; \quad $c \gets$ number with $B$ right and $A$ wrong
+    \State McNemar $p \gets$ two sided exact binomial test of $b$ out of $b+c$ with probability $0.5$
+    \For{$r = 1$ \textbf{to} 2000} \Comment{fixed seed}
+        \State draw test indices with replacement; $\delta_r \gets$ macroF1$_A$ $-$ macroF1$_B$ on the sample
+    \EndFor
+    \State report the 2.5 and 97.5 percentiles of $\delta$ as the 95 percent interval
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+\section{Summary}
+
+This chapter identified six groups of stakeholders and derived eleven functional and nine non-functional requirements from the literature, supervisor meetings and a pilot experiment. It presented a five layer architecture, the detailed design of the proposed language gated fusion detector, a data flow diagram, a use case diagram and a training flowchart. The design alternatives table explained why we chose a claim only detector, the Poly-FEVER data, a claim level split, macro F1 for model selection and a gated bottleneck for combining BanglaBERT and XLM-R. Finally, the mathematical model and four algorithms specified the core procedures. The next chapter describes how this design was implemented and trained.

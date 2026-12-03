@@ -1,0 +1,13 @@
+\newpage
+    \begin{center}
+        \vspace*{0.05cm}
+        \Large
+        \textbf{Abstract}\\
+        \vspace{0.5cm}
+    \end{center}
+
+% 150 to 300 words, one paragraph, no citations (template rule). Current length: about 290 words.
+Chatbots built on large language models often produce fluent answers that are not true, a failure known as hallucination. Most hallucination detectors are built and tested in English, so Bangla speakers rely on tools whose reliability in their own language is largely unknown. This project builds and studies a benchmark of dedicated hallucination detectors for Bangla and English. We use the Bangla and English portion of the public Poly-FEVER benchmark, in which the same 77,595 claims appear in both languages, giving 155,163 labelled examples, and we treat a claim refuted by evidence as a hallucinated statement. We compare nine trained detectors from four families: Logistic Regression and a Support Vector Machine, a Bidirectional LSTM, four fine tuned transformer encoders (RoBERTa, DeBERTa, XLM-R and BanglaBERT), and our own language gated fusion model that joins BanglaBERT with XLM-R, together with an ablation of its gate and a simple language router. A claim level split keeps both language versions of a claim on the same side, so no test claim is seen during training, and every comparison is checked with a significance test. Judging a claim without evidence is hard: every detector scores between 0.58 and 0.64 macro F1. BanglaBERT is the strongest single model at 0.642, and our fusion model ties with it at 0.641 while clearly beating its multilingual encoder XLM-R. The clearest finding is a language gap that follows pretraining. English pretrained encoders lose up to 0.136 macro F1 on Bangla, mainly because their tokenizers cut Bangla text into so many pieces that most claims no longer fit, while every model with Bangla pretraining performs as well on Bangla as on English. The results show that a fair Bangla detector must be built on an encoder that truly reads Bangla.
+
+\vspace{0.3cm}
+\noindent\textbf{Keywords:} Hallucination Detection, Bangla NLP, Cross Lingual Evaluation, Poly-FEVER, BanglaBERT, XLM-R, Gated Fusion, Statistical Significance.

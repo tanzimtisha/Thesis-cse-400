@@ -1,0 +1,55 @@
+% =====================================================================
+% Chapter 8: Conclusion and Future Work
+% =====================================================================
+This chapter restates the objectives of the project, summarises what was achieved, lists the key findings and contributions, discusses the limitations of the study and suggests directions for future work.
+
+\section{Summary of the Work}
+
+Chatbots can state false facts in fluent language, and people who use them in Bangla have had almost no tools to measure how well such errors can be caught in their language. In this project we built a benchmark of dedicated detectors for Bangla and English hallucination on the parallel claims of Poly-FEVER, trained nine detectors under a strict leakage free protocol, and tested every important comparison for significance.
+
+Three conclusions follow. First, detecting a hallucination from the claim alone is hard: the best detectors reach about 0.64 macro F1 and catch about half of the false claims. Second, the language a model was pretrained on largely decides how fair it is across languages. English pretrained encoders lose up to 0.136 macro F1 on Bangla, while models with Bangla pretraining do as well on Bangla as on English. For Bangla users, this is the most practical lesson of the project: a detector must be built on an encoder that actually reads Bangla. Third, our fusion of a Bangla encoder with a multilingual encoder is as good as the best single model but not better, because on this data the multilingual partner is weaker than BanglaBERT in both languages. Combining encoders is only worthwhile when they are truly complementary.
+Measured against the objectives of Section~\ref{sec:objectives}, the project achieved all six: a leakage free bilingual benchmark with a zero overlap check (O1), nine detectors and a router trained and scored on the same test set (O2), a per language measurement of the gap with a tokenizer based explanation (O3), a language gated fusion detector with an ablation and a router (O4), McNemar tests and bootstrap intervals for every key comparison (O5), and a reproducible pipeline that ran in about 15 hours on one graphics card (O6).
+
+\section{Key Findings and Contributions}
+
+This project makes the following contributions.
+
+\textbf{A benchmark of dedicated detectors for Bangla and English.} To the best of our knowledge, this is the first study that trains and compares dedicated hallucination detection models for Bangla and English on real claims. It covers nine trained detectors from four families, classical, recurrent, pretrained transformer and fusion, plus a language router, on 155,163 examples from Poly-FEVER.
+
+\textbf{A leakage free protocol for parallel data.} Because every claim exists in both languages, we split, validate and test at the claim level, so a claim never crosses from training to testing in either language. Every model reads the same claim text and is scored on the same fingerprinted test set, and models stop training on validation macro F1, which does not reward a collapse to the majority class.
+
+\textbf{Evidence that pretraining language drives the gap.} We show that the difference between English and Bangla performance follows the language of pretraining, from a loss of 0.136 macro F1 for an English encoder to a small advantage for Bangla in every model that contains a Bangla encoder. We also measure a concrete mechanism behind it: English tokenizers cut Bangla into so many pieces that most Bangla claims no longer fit in the model's input.
+
+\textbf{A language gated fusion detector, tested honestly.} We designed a detector that joins BanglaBERT and XLM-R through a content and language aware gate with a gated bottleneck. It matches the best single model, beats its multilingual encoder by 0.018 macro F1, and makes significantly fewer errors than a hard router between the same encoders. We report just as clearly that it does not beat BanglaBERT, and we explain why.
+
+\textbf{Careful statistics.} Every comparison that bears on our research questions is backed by both a McNemar test and a paired bootstrap interval, and a router chosen by looking at the test set is reported only as an upper bound.
+
+\textbf{A reproducible, resumable pipeline.} The code saves every model's test predictions as soon as it finishes, resumes safely after interruptions, and rebuilds every table and figure in this report from those predictions in minutes.
+\section{Limitations of the Study}
+
+The scope of this study is defined by a few design choices, each of which is also a direction for future work.
+
+\begin{enumerate}[leftmargin=*]
+    \item \textbf{Translated Bangla.} The Bangla claims come from machine translation, so results on text written by native speakers may differ somewhat.
+    \item \textbf{Claim only setting.} The detectors read the claim without evidence, and the claims come from fact checking data rather than from real chatbot output.
+    \item \textbf{One training run per model.} Each model was trained once with a fixed seed, so very small differences between models are best read together with the significance tests.
+    \item \textbf{Shortcuts not measured.} Part of what the detectors learn may be wording habits of the annotators rather than knowledge of the world, and we did not measure how large this part is.
+    \item \textbf{Truncation and knowledge not separated.} For the English pretrained models we could not separate how much of the Bangla gap comes from lost text after truncation and how much from missing knowledge of Bangla.
+    \item \textbf{No deployed interface.} The detectors were evaluated as a research benchmark; no user facing application was built or tested with users.
+\end{enumerate}
+
+\section{Recommendations and Future Work}
+
+\textbf{Recommendation.} For a practical Bangla and English hallucination detector with today's encoders, BanglaBERT alone is the sensible choice: it is the most accurate single model, it performs equally well in both languages, and it needs about a third of the parameters of the fusion model. English pretrained encoders should not be used on Bangla text with a standard input limit.
+
+Several directions follow directly from our results and limitations.
+
+\begin{enumerate}[leftmargin=*]
+    \item \textbf{Add evidence.} Giving the detector retrieved evidence, as in the original FEVER task~\cite{fever,guo2022} or in retrieval augmented models~\cite{lewis2020}, should raise the achievable score well beyond what a claim alone allows.
+    \item \textbf{Native Bangla data.} Testing on claims written by native Bangla speakers, and on real Bangla chatbot answers such as those collected by BenHalluEval~\cite{benhallueval}, would show how far our findings carry beyond machine translated text.
+    \item \textbf{Complementary pairs chosen on validation data.} The oracle router suggests about 0.02 macro F1 of headroom when BanglaBERT is paired with a strong English encoder such as DeBERTa. Choosing such a pair, for a router or a fusion model, on validation predictions would turn this upper bound into an honest result.
+    \item \textbf{Separate truncation from knowledge.} Raising the input limit for English tokenizers, or scoring only Bangla claims that fit within it, would show how much of the language gap is lost text and how much is missing knowledge.
+    \item \textbf{Detectors that use the generator.} Combining our text only detectors with signals from the generating model, such as semantic entropy~\cite{farquhar2024}, could raise detection quality when the generator is available.
+    \item \textbf{Several training seeds.} Repeating the top models with different seeds would show which of the small differences, such as the effect of the gated bottleneck, are stable.
+    \item \textbf{Measuring shortcuts.} Testing the detectors on a debiased test set, like the symmetric test set that Schuster and colleagues built for FEVER~\cite{schuster}, would show how much of their skill is real knowledge rather than wording habits.
+\end{enumerate}
