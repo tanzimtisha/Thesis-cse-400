@@ -1,0 +1,11 @@
+Model,Accuracy,Precision,Recall,F1-Score,MacroF1
+Logistic Regression [Short],0.575,0.4,0.0606,0.1053,0.4133
+Logistic Regression [Long],0.7286,0.5,0.1579,0.24,0.5374
+SVM [Short],0.6,0.5294,0.2727,0.36,0.5345
+SVM [Long],0.7,0.4,0.2105,0.2759,0.5433
+BiLSTM [Short],0.4,0.2857,0.303,0.2941,0.3862
+BiLSTM [Long],0.5143,0.2581,0.4211,0.32,0.4711
+Fusion [Short],0.4125,0.2941,0.303,0.2985,0.3966
+Fusion [Long],0.5714,0.2963,0.4211,0.3478,0.5143
+Fusion-NoGate [Short],0.45,0.3226,0.303,0.3125,0.4271
+Fusion-NoGate [Long],0.6143,0.3571,0.5263,0.4255,0.5676

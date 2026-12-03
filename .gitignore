@@ -5,3 +5,5 @@
 *.lot
 *.out
 *.synctex.gz
+__pycache__/
+*.pyc
